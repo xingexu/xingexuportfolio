@@ -28,9 +28,6 @@ export default function Nav() {
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
-          <Link href="/about" className="nav-link">
-            about
-          </Link>
           <Link href="/projects" aria-current={pathname === "/projects" ? "page" : undefined} className="nav-link">
             projects
           </Link>

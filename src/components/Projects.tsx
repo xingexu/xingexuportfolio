@@ -37,9 +37,9 @@ export default function Projects() {
               <article className="drift-screenshot-card">
                 <Image
                   src="/images/photogit-preview.png"
-                  alt="PhotoGit app landing page preview"
-                  width={1728}
-                  height={1000}
+                  alt="PhotoGit's landing page with a mountain landscape rendered in color ASCII"
+                  width={1280}
+                  height={640}
                   priority
                   unoptimized
                   sizes="(max-width: 900px) calc(100vw - 56px), 760px"

@@ -408,13 +408,23 @@ export default function JourneyWorld(props: Props) {
       camera.lookAt(camLook);
     }
 
+    function updatePickFade(object: Object3D, opacity: number) {
+      const faded = opacity < 0.5;
+      if (faded !== !!object.userData.faded) {
+        object.userData.faded = faded;
+        pointerDirty = true;
+      }
+    }
+
     function updateCutaway() {
       const current = JOURNEY_ROOMS[chapter];
-      const opacity = chapter === CSA_ROOM_INDEX ? csaCutawayOpacity(camera.position) : cutawayOpacity(interior(current), camera.position);
+      const isParty = chapter === CSA_ROOM_INDEX;
+      const opacity = isParty ? csaCutawayOpacity(camera.position) : cutawayOpacity(interior(current), camera.position);
       const walls = room(chapter).walls;
       for (const side of Object.keys(walls) as RoomSide[]) {
         walls[side].group.visible = opacity[side] > 0;
         setOpacity(walls[side].material, opacity[side]);
+        if (isParty) updatePickFade(walls[side].group, opacity[side]);
       }
     }
 
@@ -523,11 +533,7 @@ export default function JourneyWorld(props: Props) {
         setOpacity(material, opacity);
         holder.visible = opacity > 0;
         if (glass) glass.opacity = GLASS_OPACITY * opacity;
-        const faded = opacity < 0.5;
-        if (faded !== !!holder.userData.faded) {
-          holder.userData.faded = faded;
-          pointerDirty = true;
-        }
+        updatePickFade(holder, opacity);
       }
     }
 

@@ -302,37 +302,17 @@ export const WESTERN_INDEX = CHAPTERS.findIndex(chapter => chapter.id === "weste
 export const JOURNEY_START_INDEX = WESTERN_INDEX;
 export const CSA_POSTER_ID = "csa";
 export const CSA_ROOM_INDEX = CHAPTERS.length;
-export const CSA_STAGE_Z = -62;
-export const CSA_BARBER_CHAIR = { x: -65, z: -10 } as const;
-export const CSA_BARBER_SEAT = 10;
-export const CSA_DJ_LINK: JourneyLink = { href: "https://wewantdrought.me", label: "Rain Li’s website" };
+export const CSA_RADIUS = 96;
+export const CSA_LINEUP_RADIUS = 73;
+export const CSA_SEATING_RADIUS = 85;
+export const CSA_RAIN_LINK: JourneyLink = { href: "https://wewantdrought.me", label: "Rain Li’s website" };
 export const JOURNEY_ROOMS: readonly Chapter[] = [...CHAPTERS, {
   id: "csa-after-hours", stop: "CSA After Hours", number: "", place: "CSA After Hours", location: "Western University",
-  heading: "CSA After Hours", intro: "An auditorium hidden behind the CSA poster.", stopNote: "Behind the poster · Western University",
+  heading: "CSA After Hours", intro: "A circular auditorium with the CSA team gathered by department.", stopNote: "Behind the poster · Western University",
   ageFrom: 18, ageTo: 18, outfit: "csa", outfitLabel: "Black CSA tee · black pants",
-  width: 190, depth: 176, floor: "auditorium", wall: 0x302739, trim: 0x65424b, background: 0x171221,
+  width: (CSA_RADIUS + 2) * 2, depth: (CSA_RADIUS + 2) * 2, floor: "auditorium", wall: 0x392b41, trim: 0x765246, background: 0x201828,
   doorLabel: "DORM", items: [],
-  decor: [
-    { model: "csa-dj-booth", x: 0, z: CSA_STAGE_Z },
-    { model: "csa-dj-macbook", x: 12, z: CSA_STAGE_Z - 0.75, y: 13, rot: 2, solid: false },
-    { model: "csa-speaker", x: -41, z: CSA_STAGE_Z - 3 },
-    { model: "csa-speaker", x: -28, z: CSA_STAGE_Z - 3 },
-    { model: "csa-speaker", x: 28, z: CSA_STAGE_Z - 3 },
-    { model: "csa-speaker", x: 41, z: CSA_STAGE_Z - 3 },
-    { model: "csa-stage-logo", x: 0, z: CSA_STAGE_Z - 16, y: 20, solid: false },
-    ...[40, 55, 70].flatMap(z => [-32, 32].map(x => ({ model: "csa-seat-row", x, z, rot: 2 as const }))),
-    { model: "csa-barber-chair", ...CSA_BARBER_CHAIR, rot: 1 },
-    { model: "csa-barber-mirror", x: -66, z: CSA_BARBER_CHAIR.z - 11 },
-    { model: "csa-boba-cup", x: 19, z: 32, rot: 1, solid: false },
-    { model: "csa-water-bottle", x: -45, z: 34, solid: false },
-    { model: "csa-soda-cup", x: 52, z: 47, solid: false },
-    { model: "csa-boba-cup", x: -18, z: 49, solid: false },
-    { model: "csa-soda-cup", x: -63, z: 25, rot: 3, solid: false },
-    { model: "csa-water-bottle", x: 28, z: 61, solid: false },
-    { model: "csa-boba-cup", x: 66, z: -22, rot: 2, solid: false },
-    { model: "csa-soda-cup", x: -72, z: -21, solid: false },
-    { model: "csa-boba-cup", x: -13, z: CSA_STAGE_Z + 2, y: 13, solid: false },
-  ],
+  decor: [],
 }];
 const CHAPTER_ACCENTS = [0x89cced, 0xffcf79, 0x80ddc5, 0xfaac96, 0x91b8f3, 0xc4a2ff];
 export const chapterAccent = (index: number) => index === CSA_ROOM_INDEX ? 0xff8d6b : CHAPTER_ACCENTS[index] ?? CHAPTER_ACCENTS[0];

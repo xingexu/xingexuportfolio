@@ -2,8 +2,8 @@
 
 import { Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { useSearchParams } from "next/navigation";
-import { CHAPTERS, CSA_DJ_LINK, CSA_POSTER_ID, CSA_ROOM_INDEX, JOURNEY_ROOMS, JOURNEY_START_INDEX, WESTERN_CABINET_ID, WESTERN_INDEX, WESTERN_LIGHT_SWITCH_ID, ageLabel, chapterAccent, itemById, type JourneyLink } from "@/lib/journey/data";
-import { CSA_GUESTS, csaActivityLabel } from "@/lib/journey/csaParty";
+import { CHAPTERS, CSA_RAIN_LINK, CSA_POSTER_ID, CSA_ROOM_INDEX, JOURNEY_ROOMS, JOURNEY_START_INDEX, WESTERN_CABINET_ID, WESTERN_INDEX, WESTERN_LIGHT_SWITCH_ID, ageLabel, chapterAccent, itemById, type JourneyLink } from "@/lib/journey/data";
+import CsaRoster from "./CsaRoster";
 import { LINKS } from "@/app/data";
 import JourneyWorld, { type CameraMode, type JourneyControls, type JourneyStatus, type TransitionInfo } from "./JourneyWorld";
 import ObjectPreview from "./ObjectPreview";
@@ -186,8 +186,8 @@ export default function About() {
       {!opened && !transition && (near || status.volley || status.bedAction || status.canPush || inParty) && (
         <div className="journey-prompts">
           {inParty && <button type="button" className="journey-prompt journey-csa-action" onClick={() => { controls.current?.leaveCsa(); controls.current?.focus(); }}>← Return to dorm</button>}
-          {status.csaDjNearby && <a className="journey-prompt journey-csa-action" href={CSA_DJ_LINK.href} target="_blank" rel="noopener noreferrer" aria-keyshortcuts="E">
-            <kbd aria-hidden="true">E</kbd><span>{CSA_DJ_LINK.label} ↗</span><span className="sr-only"> (opens in a new tab)</span>
+          {status.rainNearby && <a className="journey-prompt journey-csa-action" href={CSA_RAIN_LINK.href} target="_blank" rel="noopener noreferrer" aria-keyshortcuts="E">
+            <kbd aria-hidden="true">E</kbd><span>{CSA_RAIN_LINK.label} ↗</span><span className="sr-only"> (opens in a new tab)</span>
           </a>}
           {status.bedAction && <button type="button" className="journey-prompt" onClick={() => { controls.current?.interact(); controls.current?.focus(); }} aria-keyshortcuts="E">
             <kbd aria-hidden="true">E</kbd><span>{status.bedAction}</span>
@@ -266,11 +266,8 @@ export default function About() {
         {opened?.kind === "party" && <>
           <p className="journey-eyebrow">Western University · Secret room</p>
           <h2 id="journey-dialog-title">CSA After Hours</h2>
-          <ul className="journey-csa-guests">{CSA_GUESTS.map(guest =>
-            <li key={guest.name}>{guest.name}<span>{guest.role ? `${guest.role} · ` : ""}{csaActivityLabel(guest)}</span></li>
-          )}</ul>
-          <div className="journey-links"><StoryLink link={CSA_DJ_LINK} /></div>
-          <p className="journey-copy">Nuo Zhang and William Wang boulder on the right wall, following one color at a time.</p>
+          <CsaRoster />
+          <div className="journey-links"><StoryLink link={CSA_RAIN_LINK} /></div>
         </>}
         {opened?.kind === "finale" && <>
           <p className="journey-eyebrow">Age 18 · today</p>

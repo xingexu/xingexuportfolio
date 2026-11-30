@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type RefObject } from "react";
 import { Box3, Color, DataTexture, GreaterDepth, Group, LinearSRGBColorSpace, Mesh, MeshBasicMaterial, NearestMipmapLinearFilter, PerspectiveCamera, PlaneGeometry, Ray, Raycaster, RepeatWrapping, Scene, Vector2, Vector3, WebGLRenderer, type BufferGeometry, type Object3D } from "three";
-import { CHAPTERS, CSA_DJ_LINK, CSA_ROOM_INDEX, JOURNEY_ROOMS, JOURNEY_START_INDEX, WESTERN_BED_ID, WESTERN_CABINET_ID, WESTERN_INDEX, WESTERN_LIGHT_SWITCH_ID, chapterAccent, type Placement, type Outfit } from "@/lib/journey/data";
+import { CHAPTERS, CSA_RAIN_LINK, CSA_ROOM_INDEX, JOURNEY_ROOMS, JOURNEY_START_INDEX, WESTERN_BED_ID, WESTERN_CABINET_ID, WESTERN_INDEX, WESTERN_LIGHT_SWITCH_ID, chapterAccent, type Placement, type Outfit } from "@/lib/journey/data";
 import { BED_SLEEP_DURATION, bedsidePosition, sampleBedSleep } from "@/lib/journey/bedSleep";
 import { makeCsaParty } from "@/lib/journey/csaParty";
 import { makeDormLighting } from "@/lib/journey/dormLighting";
@@ -12,10 +12,11 @@ import { AVATAR_VOXEL_SIZE, SHIRT_PRINT_VOXEL_SIZE, buildAvatar, type AvatarPart
 import { gridGeometry } from "@/lib/journey/mesh";
 import { advanceRoommate, overlapsOnMove, planRoommatePush, roommateCenter, roommateGap, sampleRoommate, stepRoommatePush, PUSH_GESTURE_TIME, ROOMMATE_RADIUS } from "@/lib/journey/roommate";
 import { makeRoommateView } from "@/lib/journey/roommateView";
-import { ageAt, blocked, buildBallField, buildCutawayShell, buildDoorLeaf, buildDormEntryDoor, buildGrassTile, buildJourneyArrow, bumpProp, cameraLookAhead, cameraOffsets, cutawayOpacity, doorwayOpening, foregroundPropOpacity, interior, journeyArrows, jumpHeight, nearbyItems, placementBox, renderPixelSize, roomSide, settleBump, spawn, step, walkSpeed, AVATAR_SCALE, DOOR_HALF, DOOR_VOXEL_SIZE, GRASS_TILE_SIZE, JUMP_DURATION, JUMP_HEIGHT, type BumpProp, type RoomArrival, type RoomSide, type Vec } from "@/lib/journey/world";
+import { ageAt, blocked, buildBallField, buildCutawayShell, buildDoorLeaf, buildDormEntryDoor, buildGrassTile, buildJourneyArrow, bumpProp, cameraLookAhead, cameraOffsets, csaCutawayOpacity, cutawayOpacity, doorwayOpening, foregroundPropOpacity, interior, journeyArrows, jumpHeight, nearbyItems, placementBox, renderPixelSize, roomSide, settleBump, spawn, step, walkSpeed, AVATAR_SCALE, DOOR_HALF, DOOR_VOXEL_SIZE, GRASS_TILE_SIZE, JUMP_DURATION, JUMP_HEIGHT, type BumpProp, type RoomArrival, type RoomSide, type Vec } from "@/lib/journey/world";
 import { advanceVolley, kickBall, makeBall, pushBallFromMovingBlock, startVolley, stepBall, volleyAction, volleyPose, type Ball, type BallAction, type BallField, type BallKind, type VolleySequence } from "@/lib/journey/volleyball";
 import { Grid, hash3 } from "@/lib/journey/voxel";
 import { makeWuzuFanView } from "@/lib/journey/wuzuFanView";
+import CsaRoster from "./CsaRoster";
 
 export type JourneyControls = {
   setStick: (x: number, y: number) => void;
@@ -33,7 +34,7 @@ export type JourneyControls = {
   toggleCamera: (mode: keyof CameraMode) => void;
 };
 export type CameraMode = { front: boolean; tilt: boolean };
-export type JourneyStatus = { chapter: number; age: number; nearby: string[]; volley?: BallAction; bedAction?: "Sleep" | "Wake up"; canPush?: boolean; csaDjNearby?: boolean; dormLampsOn?: boolean; cabinetOpen?: boolean };
+export type JourneyStatus = { chapter: number; age: number; nearby: string[]; volley?: BallAction; bedAction?: "Sleep" | "Wake up"; canPush?: boolean; rainNearby?: boolean; dormLampsOn?: boolean; cabinetOpen?: boolean };
 export type TransitionInfo = { to: number; direction: "forward" | "back" | "jump" | "portal" };
 type Props = {
   controls: RefObject<JourneyControls | null>;
@@ -157,7 +158,9 @@ export default function JourneyWorld(props: Props) {
         if (!grid.size) return;
         const geometry = gridGeometry(grid);
         owned.push(geometry);
-        target.add(new Mesh(geometry, material));
+        const mesh = new Mesh(geometry, material);
+        target.add(mesh);
+        if (isParty) pickables.push(mesh);
       };
       addShell(group, shell.fixed);
       for (const side of Object.keys(walls) as RoomSide[]) {
@@ -184,6 +187,7 @@ export default function JourneyWorld(props: Props) {
         right.position.set(x + DOOR_HALF, 0, z);
         right.scale.x = -1;
         walls[side].group.add(left, right);
+        if (isParty) pickables.push(left, right);
         return { x, z, side, leaves: [left, right], open: 0 };
       });
       const wallFor = (p: Placement) =>
@@ -280,11 +284,10 @@ export default function JourneyWorld(props: Props) {
         group.add(exitArrow);
         route.push(exitArrow);
       }
-      const party = isParty ? makeCsaParty(baseMaterial, walls.front.material) : undefined;
+      const party = isParty ? makeCsaParty(baseMaterial) : undefined;
       if (party) {
         group.add(party.group);
-        walls.front.group.add(party.stageWall);
-        pickables.push(...party.djPickables);
+        pickables.push(...party.pickables);
       }
       const view = { group, items, props, reactive, balls, itemPositions, field, doors, route, pickables, walls, roommate, party, dormLighting, cabinet, fans };
       rooms.set(index, view);
@@ -365,12 +368,11 @@ export default function JourneyWorld(props: Props) {
       if (previous) scene.remove(previous.group);
       chapter = index;
       const next = room(index);
-      next.party?.resetVolleyballs();
       scene.add(next.group);
       const current = JOURNEY_ROOMS[index];
       scene.background = new Color(current.background);
-      grass.visible = !current.outdoor;
-      grass.material.color.setHex(index === WESTERN_INDEX || index === CSA_ROOM_INDEX ? 0x77889c : 0xffffff, LinearSRGBColorSpace);
+      grass.visible = !current.outdoor && index !== CSA_ROOM_INDEX;
+      grass.material.color.setHex(index === WESTERN_INDEX ? 0x77889c : 0xffffff, LinearSRGBColorSpace);
       const at = spawn(index, from);
       player.x = at.x; player.z = at.z; player.yaw = at.yaw; player.vx = 0; player.vz = 0; player.spin = 0;
       player.age = ageAt(current, player.z);
@@ -386,6 +388,11 @@ export default function JourneyWorld(props: Props) {
     function cameraGoal(pos: Vector3, look: Vector3, x: number, y: number, z: number, yaw: number) {
       const height = (parts?.height ?? 20) * AVATAR_SCALE;
       const view = cameraOffsets(height, camera.aspect, frontBlend, tiltBlend);
+      if (chapter === CSA_ROOM_INDEX) {
+        const overview = (1 - frontBlend) * (1 - tiltBlend);
+        view.distance += 12 * overview;
+        view.lead += 24 * overview;
+      }
       const fx = Math.sin(yaw + view.orbit), fz = Math.cos(yaw + view.orbit);
       pos.set(x - fx * view.distance, y + view.rise, z - fz * view.distance);
       const current = JOURNEY_ROOMS[chapter];
@@ -401,13 +408,23 @@ export default function JourneyWorld(props: Props) {
       camera.lookAt(camLook);
     }
 
+    function updatePickFade(object: Object3D, opacity: number) {
+      const faded = opacity < 0.5;
+      if (faded !== !!object.userData.faded) {
+        object.userData.faded = faded;
+        pointerDirty = true;
+      }
+    }
+
     function updateCutaway() {
       const current = JOURNEY_ROOMS[chapter];
-      const opacity = cutawayOpacity(interior(current), camera.position);
+      const isParty = chapter === CSA_ROOM_INDEX;
+      const opacity = isParty ? csaCutawayOpacity(camera.position) : cutawayOpacity(interior(current), camera.position);
       const walls = room(chapter).walls;
       for (const side of Object.keys(walls) as RoomSide[]) {
         walls[side].group.visible = opacity[side] > 0;
         setOpacity(walls[side].material, opacity[side]);
+        if (isParty) updatePickFade(walls[side].group, opacity[side]);
       }
     }
 
@@ -516,11 +533,7 @@ export default function JourneyWorld(props: Props) {
         setOpacity(material, opacity);
         holder.visible = opacity > 0;
         if (glass) glass.opacity = GLASS_OPACITY * opacity;
-        const faded = opacity < 0.5;
-        if (faded !== !!holder.userData.faded) {
-          holder.userData.faded = faded;
-          pointerDirty = true;
-        }
+        updatePickFade(holder, opacity);
       }
     }
 
@@ -591,7 +604,7 @@ export default function JourneyWorld(props: Props) {
         face(Math.atan2(landing.x - player.x, landing.z - player.z));
         clearInput();
       } else if (nearby) activateItem(nearby);
-      else if (room(chapter).party?.nearDj(player)) openCsaDj();
+      else if (room(chapter).party?.nearRain(player)) openRainLink();
     }
 
     function face(yaw: number) {
@@ -640,7 +653,7 @@ export default function JourneyWorld(props: Props) {
       else live.current.onOpen(id);
     }
 
-    function openCsaDj() { window.open(CSA_DJ_LINK.href, "_blank", "noopener,noreferrer"); }
+    function openRainLink() { window.open(CSA_RAIN_LINK.href, "_blank", "noopener,noreferrer"); }
 
     function jump() {
       if (transition || live.current.blocked || volley || sleep || pushGesture || jumpElapsed !== null) return;
@@ -751,7 +764,7 @@ export default function JourneyWorld(props: Props) {
       if (wasTap && !transition && !live.current.blocked) {
         setPointer(event);
         const hit = pick();
-        if (hit?.userData.csaDj) openCsaDj();
+        if (hit?.userData.csaRainLink) openRainLink();
         else if (hit?.userData.itemId) activateItem(hit.userData.itemId);
       }
     }
@@ -864,7 +877,7 @@ export default function JourneyWorld(props: Props) {
       }
 
       const activeRoom = room(chapter);
-      activeRoom.party?.update(!blockedNow && !transition ? dt : 0, motion.matches, player);
+      activeRoom.party?.updateLabels(player);
       for (const fan of activeRoom.fans) fan.update(time, motion.matches);
       if (!transition && !blockedNow) {
         const { roommate: npc, cabinet } = activeRoom;
@@ -969,7 +982,7 @@ export default function JourneyWorld(props: Props) {
         pointerDirty = false;
         const hit = pick();
         hovered = hit?.userData.itemId ?? null;
-        const label = hit?.userData.csaDj ? CSA_DJ_LINK.label : current.items.find(i => i.id === hovered)?.label;
+        const label = hit?.userData.csaRainLink ? CSA_RAIN_LINK.label : current.items.find(i => i.id === hovered)?.label;
         region.style.cursor = label ? "pointer" : "";
         tooltip.hidden = !label;
         if (label) tooltip.textContent = label;
@@ -989,13 +1002,13 @@ export default function JourneyWorld(props: Props) {
         item.marker.rotation.y = motion.matches ? 0.6 : time * 1.6;
         item.marker.scale.setScalar(0.65);
       }
-      const csaDjNearby = activeRoom.party?.nearDj(player);
+      const rainNearby = activeRoom.party?.nearRain(player);
       const dormLampsOn = activeRoom.dormLighting?.enabled;
       const bedAction = transition ? undefined : sleep ? "Wake up" : canSleep() ? "Sleep" : undefined;
       const canPush = !transition && !blockedNow && !!getPush(npc);
       const cabinetOpen = activeRoom.cabinet?.open;
-      const status = `${chapter}|${player.age}|${nearList.join(",")}|${action ?? ""}|${bedAction ?? ""}|${canPush}|${csaDjNearby ?? ""}|${dormLampsOn ?? ""}|${cabinetOpen ?? ""}`;
-      if (status !== lastStatus) { lastStatus = status; live.current.onStatus({ chapter, age: player.age, nearby: nearList, volley: action, bedAction, canPush, csaDjNearby, dormLampsOn, cabinetOpen }); }
+      const status = `${chapter}|${player.age}|${nearList.join(",")}|${action ?? ""}|${bedAction ?? ""}|${canPush}|${rainNearby ?? ""}|${dormLampsOn ?? ""}|${cabinetOpen ?? ""}`;
+      if (status !== lastStatus) { lastStatus = status; live.current.onStatus({ chapter, age: player.age, nearby: nearList, volley: action, bedAction, canPush, rainNearby, dormLampsOn, cabinetOpen }); }
 
       renderer.render(scene, camera);
       // Show the avatar through foreground props without drawing it solidly in front of them.
@@ -1064,8 +1077,9 @@ export default function JourneyWorld(props: Props) {
         ))}
         <section>
           <h2>CSA After Hours</h2>
-          <p>A hidden auditorium behind the CSA poster. Rain Li DJs under a disco ball, Lucas Xue gives Jason Zhuang a haircut, and the CSA team runs the floor.</p>
-          <a href={CSA_DJ_LINK.href} target="_blank" rel="noopener noreferrer">{CSA_DJ_LINK.label} ↗</a>
+          <p>{JOURNEY_ROOMS[CSA_ROOM_INDEX].intro}</p>
+          <CsaRoster />
+          <a href={CSA_RAIN_LINK.href} target="_blank" rel="noopener noreferrer">{CSA_RAIN_LINK.label} ↗</a>
         </section>
       </div>
     </div>

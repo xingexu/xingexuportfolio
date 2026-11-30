@@ -1,4 +1,4 @@
-import { CSA_POSTER_ID, CSA_ROOM_INDEX, CSA_STAGE_Z, JOURNEY_ROOMS, WESTERN_INDEX, type Chapter, type JourneyItem, type Placement } from "./data";
+import { CSA_POSTER_ID, CSA_RADIUS, CSA_ROOM_INDEX, CSA_SEATING_RADIUS, JOURNEY_ROOMS, WESTERN_INDEX, type Chapter, type JourneyItem, type Placement } from "./data";
 import { modelFootprint, VOLLEYBALL_NET } from "./models";
 import type { BallField, CourtNet } from "./volleyball";
 import { Grid, hash3, shade, textWidth, type Color } from "./voxel";
@@ -65,6 +65,13 @@ export function cutawayOpacity(room: Box, camera: Vec): Record<RoomSide, number>
   };
   return { left: fade(camera.x - room.minX), right: fade(room.maxX - camera.x),
     front: fade(camera.z - room.minZ), back: fade(room.maxZ - camera.z) };
+}
+
+export function csaCutawayOpacity(camera: Vec): Record<RoomSide, number> {
+  const distance = Math.hypot(camera.x, camera.z);
+  const outside = Math.max(0, Math.min(1, (distance - (CSA_RADIUS - 16)) / 14));
+  const side = (axis: number) => 1 - outside * Math.max(0, Math.min(1, (axis / (distance || 1) - 0.2) / 0.45));
+  return { left: side(-camera.x), right: side(camera.x), front: side(-camera.z), back: side(camera.z) };
 }
 
 export function foregroundPropOpacity(previous: number, obscuresAvatar: boolean, blend: number, resting: boolean) {
@@ -184,6 +191,14 @@ function hits(box: Box, x: number, z: number, r: number) {
 }
 
 export function blocked(index: number, x: number, z: number, r: number) {
+  if (index === CSA_ROOM_INDEX) {
+    const distance = Math.hypot(x, z);
+    if (z > CSA_RADIUS - 4 && Math.abs(x) <= DOOR_HALF - r) return false;
+    return distance > CSA_RADIUS - r || (
+      distance + r > CSA_SEATING_RADIUS - 3 && distance - r < CSA_SEATING_RADIUS + 3 &&
+      Math.min(Math.abs(x), Math.abs(z)) > DOOR_HALF - r
+    );
+  }
   const chapter = JOURNEY_ROOMS[index], room = interior(chapter);
   const inDoor = index !== CSA_ROOM_INDEX && Math.abs(x) <= DOOR_HALF - r && z < room.minZ + r;
   if (!inDoor && (x < room.minX + r || x > room.maxX - r || z < room.minZ + r)) return true;
@@ -334,15 +349,15 @@ function floorColor(chapter: Chapter, x: number, z: number): Color {
   const n = hash3(x, 0, z);
   switch (chapter.floor) {
     case "auditorium": {
-      const stageEdge = CSA_STAGE_Z + 18;
-      if (Math.abs(x) < 67 && z <= stageEdge) {
-        if (z === stageEdge) return Math.abs(x) < 8 ? 0x906b63 : 0x95625b;
-        const board = Math.floor((z + 256) / 4);
-        return shade(z % 4 === 0 ? 0x55403e : 0x8e654f, 0.84 + hash3(board, 0, Math.floor((x + board * 4) / 24)) * 0.18 + n * 0.06);
+      const r = Math.hypot(x, z);
+      if (r < 49) {
+        if (r > 47 || (r > 43 && r < 44)) return shade(0xc39364, 0.89 + n * 0.12);
+        const board = Math.floor(z / 4);
+        return shade(z % 4 === 0 ? 0x6d4840 : 0xa5765b, 0.87 + hash3(board, 0, Math.floor((x + board * 5) / 18)) * 0.19 + n * 0.05);
       }
-      if (z > stageEdge && Math.abs(x) <= 8) return shade(Math.abs(x) === 8 ? 0x896060 : 0x623347, 0.91 + n * 0.14);
-      const seam = x % 8 === 0 && z % 8 === 0;
-      return shade(seam ? 0x30283b : 0x47394e, 0.90 + n * 0.16);
+      if (r < 60 && r > 58) return shade(0x8f6268, 0.9 + n * 0.12);
+      if (z > 0 && Math.abs(x) <= 7) return shade(Math.abs(x) === 7 ? 0xae8370 : 0x62394e, 0.9 + n * 0.14);
+      return shade(0x4c3a56, 0.87 + n * 0.18);
     }
     case "wood": case "laminate": case "gym": {
       const width = chapter.floor === "laminate" ? 5 : 4, plank = Math.floor((x + 512) / width);
@@ -487,7 +502,42 @@ function addDoorway(g: Grid, chapter: Chapter, wallZ: number, side: "front" | "b
   g.box(left, -1, wallZ, width, 1, WALL, shade(floor, 1.22));
 }
 
+function buildCsaShell(chapter: Chapter) {
+  const g = new Grid(), limit = CSA_RADIUS + WALL;
+  for (let x = -limit; x < limit; x++) for (let z = -limit; z < limit; z++) {
+    const r = Math.hypot(x + 0.5, z + 0.5);
+    const entrance = z >= CSA_RADIUS - WALL && x >= -DOOR_HALF - 1 && x <= DOOR_HALF;
+    if (r < limit || entrance) g.set(x, -1, z, floorColor(chapter, x, z));
+    if (r >= CSA_RADIUS && r < limit) {
+      const column = Math.floor(Math.atan2(x + 0.5, z + 0.5) * 36 / Math.PI) % 4 === 0;
+      for (let y = 0; y < WALL_HEIGHT; y++) {
+        const trim = y < 2 || y === 10 || y >= WALL_HEIGHT - 2;
+        const color = column && y >= 18 && y < 29 ? 0xe3a77d : trim || column ? chapter.trim : chapter.wall;
+        g.set(x, y, z, shade(color, 0.93 + 0.12 * hash3(x, y, z)));
+      }
+    }
+    const aisle = Math.min(Math.abs(x + 0.5), Math.abs(z + 0.5)) <= DOOR_HALF;
+    if (!aisle && Math.abs(r - CSA_SEATING_RADIUS) < 3) {
+      const seam = Math.floor(Math.atan2(x + 0.5, z + 0.5) * 54 / Math.PI) % 3 === 0;
+      const upholstery = shade(seam ? 0x744657 : 0x9f6172, 0.94 + 0.08 * hash3(x, -1, z));
+      g.box(x, 0, z, 1, 3, 1, 0x4b3748).box(x, 3, z, 1, 2, 1, upholstery);
+      if (r > CSA_SEATING_RADIUS + 1.4) g.box(x, 5, z, 1, 5, 1, upholstery).set(x, 10, z, 0xc18485);
+    }
+  }
+  addDoorway(g, chapter, CSA_RADIUS, "back");
+  const plate = -Math.ceil((textWidth(chapter.doorLabel) + 4) / 2);
+  g.box(plate, DOOR_HEIGHT + 2, CSA_RADIUS - 1, -plate * 2, 7, 1, chapter.trim);
+  const lettering = new Grid();
+  lettering.text(chapter.doorLabel, plate + 2, DOOR_HEIGHT + 3, 0, 0xffeccf);
+  lettering.forEach((x, y, _z, color) => g.set(-x - 1, y, CSA_RADIUS - 2, color));
+  const inlay = new Grid();
+  inlay.text("CSA", -Math.floor(textWidth("CSA") * 1.5), -7, 0, 0xe2bd93, 3);
+  inlay.forEach((x, y, _z, color) => g.set(x, -1, -y, color));
+  return g;
+}
+
 export function buildRoomShell(index: number): Grid {
+  if (index === CSA_ROOM_INDEX) return buildCsaShell(JOURNEY_ROOMS[index]);
   const chapter = JOURNEY_ROOMS[index], g = new Grid();
   const W = chapter.width, D = chapter.depth, x0 = -W / 2, z0 = -D / 2;
   const extra = chapter.outdoor ? 60 : 0, zEnd = chapter.outdoor ? D / 2 + ENTRANCE + 40 : D / 2;
@@ -549,18 +599,12 @@ export function buildRoomShell(index: number): Grid {
     for (const spec of WINDOWS[chapter.id] ?? []) addWindow(g, interior(chapter), chapter, spec);
     addDoorway(g, chapter, nearZ, "back");
   }
-  const front = index !== CSA_ROOM_INDEX;
-  if (front) addDoorway(g, chapter, z0, "front");
+  addDoorway(g, chapter, z0, "front");
   const label = chapter.doorLabel, w = textWidth(label) + 4;
   const plate = luminance(chapter.trim) > 140 ? 0x2d2d33 : chapter.trim;
-  const signZ = front ? z0 + WALL : nearZ - 1, left = -Math.ceil(w / 2) + 2;
+  const signZ = z0 + WALL, left = -Math.ceil(w / 2) + 2;
   g.box(-Math.ceil(w / 2), DOOR_HEIGHT + 2, signZ, w, 7, 1, plate);
-  if (front) g.text(label, left, DOOR_HEIGHT + 3, signZ + 1, 0xf6f1e4);
-  else {
-    const lettering = new Grid();
-    lettering.text(label, left, DOOR_HEIGHT + 3, signZ - 1, 0xf6f1e4);
-    lettering.forEach((x, y, z, color) => g.set(-x - 1, y, z, color));
-  }
+  g.text(label, left, DOOR_HEIGHT + 3, signZ + 1, 0xf6f1e4);
   return g;
 }
 
@@ -569,7 +613,10 @@ export function buildCutawayShell(index: number) {
   const fixed = new Grid(), bounds = interior(chapter);
   const walls = { left: new Grid(), right: new Grid(), front: new Grid(), back: new Grid() };
   shell.forEach((x, y, z, color) => {
-    const side = chapter.outdoor
+    const side = index === CSA_ROOM_INDEX
+      ? y < 0 || Math.hypot(x + 0.5, z + 0.5) < CSA_RADIUS - 3 ? null :
+        Math.abs(x + 0.5) > Math.abs(z + 0.5) ? x < 0 ? "left" : "right" : z < 0 ? "front" : "back"
+      : chapter.outdoor
       ? y >= 0 && z < bounds.minZ + 2 ? "front" : null
       : y >= 3 ? roomSide(bounds, x, z, 3) : null;
     (side ? walls[side] : fixed).set(x, y, z, color);

@@ -651,12 +651,12 @@ function PlaneBanner() {
   );
 }
 
-function DormInvite({ className = "" }: { className?: string }) {
+function HeroEducation({ className = "" }: { className?: string }) {
   return (
     <p className={`step-in-2 hero-subtitle hero-education font-pixel${className}`}>
-      <Link href="/about?welcome=dorm" className="hero-dorm-invite">
-        <span className="hero-dorm-education">western computer science + ivey aeo &apos;31</span>
-        <span className="hero-dorm-hint">Psst… Tour my dorm <span aria-hidden="true">→</span></span>
+      <span>western computer science + ivey aeo &apos;31</span>
+      <Link href="/about?welcome=dorm" className="hero-dorm-invite" aria-label="Psst, click here! Visit my dorm and explore About">
+        <span>Psst, click here!</span>
       </Link>
     </p>
   );
@@ -677,7 +677,7 @@ function SunriseHero() {
           <div className="hero-copy">
             <div className="hero-supporting-layout">
               <div className="hero-details">
-                <DormInvite />
+                <HeroEducation />
 
                 <SocialLinks placement="hero" className="step-in-3" />
 
@@ -1007,7 +1007,7 @@ function DefaultHero({ phase }: { phase: Exclude<SkyPhase, "twilight"> }) {
 
           <div className="hero-supporting-layout">
             <div className="hero-details">
-              <DormInvite className={midnightSupportingCopyClass} />
+              <HeroEducation className={midnightSupportingCopyClass} />
 
               <SocialLinks placement="hero" className={`step-in-3${midnightSupportingCopyClass}`} />
 

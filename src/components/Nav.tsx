@@ -10,7 +10,6 @@ import ThemeToggle from "./ThemeToggle";
  */
 export default function Nav() {
   const pathname = usePathname();
-  if (pathname === "/about") return null;
 
   return (
     // Fixed to the top so it stays put while the page (and the sky behind it) scrolls.

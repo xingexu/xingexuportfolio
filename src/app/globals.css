@@ -228,57 +228,6 @@ body {
   margin-top: 0;
 }
 
-.hero-dorm-invite {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  margin-left: 7px;
-  text-decoration: none;
-}
-.hero-dorm-invite span {
-  position: relative;
-  padding: 6px 12px;
-  border: 1px solid #dbf5ff;
-  border-radius: 999px;
-  background: #fff;
-  color: #235b93;
-  box-shadow: 0 2px 0 #6995bc, 0 0 12px #a0daffb0;
-  font-size: 12px;
-  line-height: 1.5;
-  text-shadow: 0 0 5px #89ceff, 0 0 10px #8cd9ff;
-  white-space: nowrap;
-}
-.hero-dorm-invite span::before,
-.hero-dorm-invite span::after {
-  content: "";
-  position: absolute;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 0 #6995bc, 0 0 6px #a0daff;
-}
-.hero-dorm-invite span::before {
-  width: 7px;
-  height: 7px;
-  bottom: 1px;
-  left: -7px;
-}
-.hero-dorm-invite span::after {
-  width: 4px;
-  height: 4px;
-  bottom: -4px;
-  left: -13px;
-}
-.hero-dorm-invite:is(:hover, :focus-visible) span {
-  background: #edfaff;
-  box-shadow: 0 2px 0 #6995bc, 0 0 18px #b0e3ff;
-}
-.hero-dorm-invite:focus-visible {
-  outline: 2px solid #f3faff;
-  outline-offset: 2px;
-  box-shadow: 0 0 0 5px #173a62;
-  border-radius: 999px;
-}
-
 .hero-section {
   position: relative;
   z-index: 10;

@@ -11,4 +11,4 @@ npm install
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). Run `npm run test:world` to check the journey’s models, content, and movement.
+Open [localhost:3000](http://localhost:3000).

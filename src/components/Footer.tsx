@@ -8,7 +8,6 @@ export default function Footer() {
   const pathname = usePathname();
   // Computed on the fly so the copyright year never goes stale.
   const year = new Date().getFullYear();
-  if (pathname === "/about") return null;
 
   return (
     <footer className="site-footer">

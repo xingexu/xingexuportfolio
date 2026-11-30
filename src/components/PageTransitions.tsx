@@ -9,7 +9,6 @@ type Navigate = (href: string, options: { replace?: boolean; scroll?: boolean })
 const NavigationContext = createContext<Navigate | null>(null);
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** The dorm opens directly; other routes retain their small content fade. */
 export default function PageTransitions({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -24,7 +23,7 @@ export default function PageTransitions({ children }: { children: ReactNode }) {
     navigating.current = false;
     clearTimeout(recovery.current);
     animation.current?.cancel();
-    if (pathname !== "/about" && content && !reducedMotion()) {
+    if (content && !reducedMotion()) {
       animation.current = content.animate(
         [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "translateY(0)" }],
         { duration: 380, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
@@ -81,7 +80,7 @@ export function TransitionLink({ href, onNavigate, replace, scroll, ...props }: 
     onNavigate?.({ preventDefault: () => { prevented = true; event.preventDefault(); } });
     if (prevented || !navigate || typeof href !== "string") return;
     const destination = new URL(href, window.location.href);
-    if (destination.origin !== window.location.origin || destination.pathname === pathname || destination.pathname === "/about") return;
+    if (destination.origin !== window.location.origin || destination.pathname === pathname) return;
     event.preventDefault();
     navigate(href, { replace, scroll });
   }} />;

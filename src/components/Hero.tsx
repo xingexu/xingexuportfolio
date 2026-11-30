@@ -655,9 +655,6 @@ function HeroEducation({ className = "" }: { className?: string }) {
   return (
     <p className={`step-in-2 hero-subtitle hero-education font-pixel${className}`}>
       <span>western computer science + ivey aeo &apos;31</span>
-      <Link href="/about?welcome=dorm" className="hero-dorm-invite" aria-label="Psst, click here! Visit my dorm and explore About">
-        <span>Psst, click here!</span>
-      </Link>
     </p>
   );
 }

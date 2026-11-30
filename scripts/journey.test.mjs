@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import ts from 'typescript';
+import { OBB } from 'three/addons/math/OBB.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 
@@ -20,7 +21,7 @@ function load(file) {
   new Function('require', 'module', 'exports', js)(req, result, result.exports);
   return result.exports;
 }
-const { CHAPTERS, ALL_ITEMS, CSA_BARBER_CHAIR, CSA_BARBER_SEAT, CSA_DJ_LINK, CSA_POSTER_ID, CSA_ROOM_INDEX, CSA_STAGE_Z, JOURNEY_ROOMS, JOURNEY_START_INDEX, WESTERN_INDEX, WESTERN_LIGHT_SWITCH_ID } = load('src/lib/journey/data.ts');
+const { CHAPTERS, ALL_ITEMS, CSA_LINEUP_RADIUS, CSA_POSTER_ID, CSA_RADIUS, CSA_RAIN_LINK, CSA_ROOM_INDEX, CSA_SEATING_RADIUS, JOURNEY_ROOMS, JOURNEY_START_INDEX, WESTERN_INDEX, WESTERN_LIGHT_SWITCH_ID } = load('src/lib/journey/data.ts');
 const { buildDormCabinetParts, buildModel, modelFootprint, modelHasGlass, modelVoxelSize, isGlass, MODEL_IDS } = load('src/lib/journey/models.ts');
 const { AVATAR_VOXEL_SIZE, SHIRT_PRINT_VOXEL_SIZE, buildAvatar, avatarHeight } = load('src/lib/journey/avatar.ts');
 const W = load('src/lib/journey/world.ts');
@@ -31,12 +32,10 @@ const { makeRoommateView } = load('src/lib/journey/roommateView.ts');
 const { makeDormLighting } = load('src/lib/journey/dormLighting.ts');
 const { makeDormCabinetView } = load('src/lib/journey/dormCabinetView.ts');
 const { makeWuzuFanView } = load('src/lib/journey/wuzuFanView.ts');
-const { CSA_GUESTS, buildCsaDiscoBall, buildCsaGuest, csaActivityLabel, makeCsaParty, sampleCsaCut, sampleCsaDj, sampleCsaGuest } = load('src/lib/journey/csaParty.ts');
-const { BOULDER_CYCLE, BOULDER_LANES, BOULDER_TOP_TIME, CLIMBER_NAMES, MAT_VOXEL_HEIGHT, buildBoulderingWall, sampleBouldering } = load('src/lib/journey/csaClimb.ts');
-const { CSA_VOLLEY_INTERVAL, makeCsaVolley } = load('src/lib/journey/csaVolley.ts');
+const { CSA_DEPARTMENTS, CSA_GUESTS, buildCsaGuest, makeCsaParty } = load('src/lib/journey/csaParty.ts');
 const { Grid } = load('src/lib/journey/voxel.ts');
 const { gridGeometry } = load('src/lib/journey/mesh.ts');
-const { Box3, Group, Mesh, MeshBasicMaterial, Raycaster, Vector3 } = require('three');
+const { Box3, Group, Matrix3, Matrix4, Mesh, MeshBasicMaterial, Raycaster, Vector3 } = require('three');
 
 test('About starts at the Western dorm entrance as the age-18 avatar', () => {
   const chapter = JOURNEY_ROOMS[JOURNEY_START_INDEX];
@@ -1409,158 +1408,104 @@ test('the CSA poster is a reachable walk-in portal without changing the six chap
   assert.equal(W.step(WESTERN_INDEX, { ...returnSpot, z: otherPoster.z }, -12, 0, radius).exit, null);
 });
 
-test('CSA After Hours has a clear return door and a closed wall behind the DJ', () => {
-  const radius = 3.5 * W.AVATAR_SCALE, spawn = W.spawn(CSA_ROOM_INDEX, 'portal');
-  assert.ok(!W.blocked(CSA_ROOM_INDEX, spawn.x, spawn.z, radius));
-  assert.equal(spawn.yaw, Math.PI);
-  const bounds = W.interior(JOURNEY_ROOMS[CSA_ROOM_INDEX]);
-  assert.equal(W.step(CSA_ROOM_INDEX, spawn, 0, bounds.maxZ - spawn.z + 2, radius).exit, 'prev');
-  assert.ok(W.blocked(CSA_ROOM_INDEX, 0, bounds.minZ - 2, radius));
-  const shell = W.buildRoomShell(CSA_ROOM_INDEX);
-  assert.ok(shell.has(0, 5, bounds.minZ - 1), 'no door opening in the stage wall');
-  assert.ok(!shell.has(0, 5, bounds.maxZ), 'the return doorway is open in the shell');
-});
-
-test('the auditorium has three rows, a clear center aisle, barber furniture, and loose drinks', () => {
+test('the circular CSA shell has a return doorway, curved seating, and open aisles', () => {
   const hall = JOURNEY_ROOMS[CSA_ROOM_INDEX], radius = 3.5 * W.AVATAR_SCALE;
-  assert.ok(hall.width * hall.depth > 180 * 148);
+  const spawn = W.spawn(CSA_ROOM_INDEX, 'portal');
+  const bounds = W.interior(hall);
   assert.equal(hall.floor, 'auditorium');
-  const cells = reachable(CSA_ROOM_INDEX, W.spawn(CSA_ROOM_INDEX, 'portal'), radius);
-  assert.ok(cells.some(p => p.x === 0 && p.z === -44), 'a direct approach to the stage is open');
-  const logo = hall.decor.find(prop => prop.model === 'csa-stage-logo');
-  assert.ok(logo.y >= 20 && logo.solid === false);
-  assert.equal(buildModel(logo.model).size, buildModel('poster-csa').size);
-  const rows = hall.decor.filter(prop => prop.model === 'csa-seat-row');
-  assert.deepEqual([...new Set(rows.map(({ z }) => z))], [40, 55, 70]);
-  assert.equal(buildModel('csa-seat-row').get(0, 6, 0), 0xf5f0ec, 'white cushions');
-  assert.equal(buildModel('csa-seat-row').get(0, 13, -3), 0xfffcf5, 'white seat backs');
-  for (const row of rows) {
-    assert.equal(row.rot, 2, 'seats face the stage');
-    assert.ok(W.blocked(CSA_ROOM_INDEX, row.x, row.z, radius));
-    assert.ok(!W.blocked(CSA_ROOM_INDEX, 0, row.z, radius));
-  }
-  const chair = hall.decor.find(prop => prop.model === 'csa-barber-chair'), bounds = W.placementBox(chair);
-  assert.ok(cells.some(p => W.boxDistance(bounds, p) < radius + 2), 'you can walk up to the haircut');
-  assert.ok(W.blocked(CSA_ROOM_INDEX, chair.x, chair.z, radius));
-  const drinks = hall.decor.filter(prop => /cup|bottle/.test(prop.model));
-  assert.equal(new Set(drinks.map(prop => prop.model)).size, 3);
-  assert.ok(drinks.length >= 8);
-  for (const drink of drinks) {
-    assert.equal(drink.solid, false);
-    assert.ok(buildModel(drink.model).size > 50);
-  }
+  assert.equal(spawn.yaw, Math.PI);
+  assert.ok(!W.blocked(CSA_ROOM_INDEX, spawn.x, spawn.z, radius));
+  assert.equal(W.step(CSA_ROOM_INDEX, spawn, 0, bounds.maxZ - spawn.z + 2, radius).exit, 'prev');
+  const shell = W.buildRoomShell(CSA_ROOM_INDEX);
+  assert.ok(shell.has(0, 5, -CSA_RADIUS - 1), 'curved wall closes the far end');
+  assert.ok(!shell.has(0, 5, CSA_RADIUS), 'the return doorway is open');
+  assert.ok(!shell.has(82, -1, 82), 'the floor ends at the curve, leaving no square corner');
+  const bench = Math.round(CSA_SEATING_RADIUS / Math.SQRT2);
+  assert.ok(shell.has(bench, 4, bench), 'curved bench is rendered');
+  assert.ok(W.blocked(CSA_ROOM_INDEX, bench, bench, radius), 'bench stops the player');
+  assert.ok(W.blocked(CSA_ROOM_INDEX, 75, 75, radius), 'player cannot enter the empty corner');
+  assert.ok(!W.blocked(CSA_ROOM_INDEX, CSA_SEATING_RADIUS, 0, radius), 'side aisle is clear');
+  assert.deepEqual(W.csaCutawayOpacity({ x: 85, z: 85 }), { left: 1, right: 0, front: 1, back: 0 });
 });
 
-test('the original guests and all listed execs have activities and clear one another', () => {
-  assert.deepEqual(CSA_GUESTS.map(guest => guest.name), [
-    'Jason Zhuang', 'Rain Li', 'Amelie Hu', 'Lydia Zheng', 'Daniel Su', 'Lucas Xue', 'Jeffrey Ban', 'William Wang',
-    'Kevin Li', 'Selina Lim', 'Gloria Huang', 'Cassidy Lee', 'Jessica Zhang', 'Callista Chan', 'Michael Tan',
-    'Harry Yang', 'Sarah Gao', 'Melissa Zhang', 'Tanya Mai', 'Ava Cheh', 'Aleena Liu', 'Kate Chen', 'Ray Shen', 'Nuo Zhang', 'Zoie Mao',
+test('all CSA departments occupy a single inward-facing arc with Productions together', () => {
+  const productions = CSA_DEPARTMENTS.find(department => department.name === 'Productions');
+  assert.deepEqual(productions.guests.map(guest => guest.name), [
+    'Kevin Li', 'William Wang', 'Lydia Zheng', 'Zoie Mao', 'Xinge Xu', 'Nuo Zhang', 'Jeffrey Ban',
   ]);
-  assert.ok(CSA_GUESTS.find(guest => guest.name === 'Amelie Hu').scale < 0.85);
-  assert.ok(CSA_GUESTS.find(guest => guest.name === 'Lydia Zheng').scale < 0.82);
-  assert.deepEqual(CSA_GUESTS.filter(guest => guest.dj).map(guest => guest.name), ['Rain Li']);
-  const walkers = CSA_GUESTS.map((guest, i) => ({ guest, i })).filter(({ guest }) => guest.walk);
-  assert.equal(walkers.length, 19);
-  assert.deepEqual(CSA_GUESTS.filter(guest => csaActivityLabel(guest) === 'Boulders').map(guest => guest.name).sort(), [...CLIMBER_NAMES].sort());
-  assert.equal(new Set(walkers.map(({ guest }) => csaActivityLabel(guest))).size, 9);
-  assert.equal(CSA_GUESTS.find(guest => guest.name === 'Kevin Li').activity, 'tablet');
+  assert.deepEqual(CSA_DEPARTMENTS.map(({ name }) => name), [
+    'Guests', 'Marketing', 'Graphics', 'Finance', 'Presidents', 'Productions', 'Events', 'Member Relations', 'Senior Advisors',
+  ]);
+  assert.equal(CSA_GUESTS.length, 33);
+  assert.equal(new Set(CSA_GUESTS.map(guest => guest.name)).size, CSA_GUESTS.length);
   for (const [i, guest] of CSA_GUESTS.entries()) {
-    assert.deepEqual(sampleCsaGuest(guest, i, 0, true), sampleCsaGuest(guest, i, 3, true));
+    assert.ok(Math.abs(Math.hypot(guest.x, guest.z) - CSA_LINEUP_RADIUS) < 1e-9);
+    assert.ok(Math.abs(guest.x + Math.sin(guest.yaw) * CSA_LINEUP_RADIUS) < 1e-9);
+    assert.ok(Math.abs(guest.z + Math.cos(guest.yaw) * CSA_LINEUP_RADIUS) < 1e-9);
+    if (i) assert.ok(guest.angle > CSA_GUESTS[i - 1].angle);
   }
-  walkers.forEach(({ guest }, index) => {
-    for (const { guest: other } of walkers.slice(index + 1)) {
-      const x = Math.max(0, Math.abs(guest.x - other.x) - guest.walk[0] - other.walk[0]);
-      const z = Math.max(0, Math.abs(guest.z - other.z) - guest.walk[1] - other.walk[1]);
-      assert.ok(Math.hypot(x, z) > 5, guest.name + ' and ' + other.name + ' have separate routes even if one yields');
-    }
-  });
-  for (const { guest, i } of walkers) {
-    let works = false, walks = false;
-    for (let time = 0; time < 30; time += 0.11) {
-      const at = sampleCsaGuest(guest, i, time, false), next = sampleCsaGuest(guest, i, time + 0.01, false);
-      assert.ok(!W.blocked(CSA_ROOM_INDEX, at.x, at.z, 2.5), guest.name);
-      const dx = next.x - at.x, dz = next.z - at.z;
-      if (Math.hypot(dx, dz) > 0.004) {
-        walks = true;
-        assert.ok(dx * Math.sin(at.yaw) + dz * Math.cos(at.yaw) > 0, guest.name + ' faces their stride');
-      } else if (at.step === 0 && at.right < -0.45) works = true;
-    }
-    assert.ok(walks && works, guest.name + ' stops to perform a gesture');
+  assert.ok(CSA_GUESTS.at(-1).angle - CSA_GUESTS[0].angle > Math.PI);
+  for (let i = 1; i < CSA_DEPARTMENTS.length; i++) {
+    const last = CSA_DEPARTMENTS[i - 1].guests.at(-1);
+    const first = CSA_DEPARTMENTS[i].guests[0];
+    assert.ok((first.angle - last.angle) * CSA_LINEUP_RADIUS > 12);
   }
 });
 
-test('the CSA volleyball show picks different guests, doubles each strike, and stops at 32', () => {
-  const field = { minX: -50, maxX: 50, minZ: -50, maxZ: 50, ceiling: 38, blocks: [] };
-  const counts = [], hit = new Set();
-  let draws = 0;
-  const show = makeCsaVolley(field, { x: 0, z: 0 }, 1.75, () => ([0.18, 0.77, 0.4][draws++ % 3]));
-  const guests = [-22, -12, 12, 22].map(x => ({
-    position: { x, z: 13 }, chest: 13, react: () => hit.add(x),
-  }));
-  const dt = 1 / 120, hand = () => ({ x: 0, y: 25, z: 2 });
-  const until = (seconds, reduced = false) => {
-    for (let i = 0; i < Math.round(seconds / dt); i++) show.update(dt, reduced, guests, hand);
-  };
-  until(4, true);
-  assert.equal(draws, 0);
-  assert.equal(show.count, 1);
-  for (let wave = 0; wave < 6; wave++) {
-    until(CSA_VOLLEY_INTERVAL);
-    counts.push(show.count);
-  }
-  assert.deepEqual(counts, [1, 2, 4, 8, 16, 32]);
-  assert.equal(draws, 63, 'exactly one target selection per launch');
-  assert.deepEqual([...hit].sort((a, b) => a - b), [-22, -12, 12, 22]);
-  until(8);
-  assert.equal(show.count, 32);
-  assert.equal(draws, 63, 'no extra launches after the final wave');
-  assert.ok(show.balls.every(({ state }) => state.grounded && state.y >= state.radius));
-  show.reset();
-  assert.equal(show.count, 1);
-  until(CSA_VOLLEY_INTERVAL * 2);
-  assert.equal(show.count, 2, 're-entry can replay the show');
-});
-
-test('Zoie’s visible toss meets her jumping hand and the final 32 balls stay inside CSA', t => {
-  const document = globalThis.document;
-  globalThis.document = { createElement: () => ({ getContext: () => null }) };
-  t.after(() => { if (document) globalThis.document = document; else delete globalThis.document; });
+test('rendered CSA guests stand still and can all be approached from the central floor', t => {
   const material = new MeshBasicMaterial({ vertexColors: true });
-  const party = makeCsaParty(material, material, () => 0, () => 0.3);
+  const party = makeCsaParty(material);
   t.after(() => { party.dispose(); material.dispose(); });
-  const zoie = CSA_GUESTS.find(guest => guest.name === 'Zoie Mao');
-  assert.equal(csaActivityLabel(zoie), 'Spikes multiplying volleyballs');
-  assert.ok(!W.blocked(CSA_ROOM_INDEX, zoie.x, zoie.z, 2.5));
-  for (const guest of CSA_GUESTS.filter(guest => guest.walk)) {
-    const x = Math.max(0, Math.abs(zoie.x - guest.x) - guest.walk[0]);
-    const z = Math.max(0, Math.abs(zoie.z - guest.z) - guest.walk[1]);
-    assert.ok(Math.hypot(x, z) > 5, guest.name + ' clears the spike spot');
+  party.group.updateMatrixWorld(true);
+  const bounds = [];
+  const radius = 3.5 * W.AVATAR_SCALE;
+  const origin = W.step(CSA_ROOM_INDEX, W.spawn(CSA_ROOM_INDEX, 'portal'), 0, -88, radius, party.blocks);
+  assert.ok(Math.abs(origin.z) < 1e-8, 'the entry aisle leads straight to the central floor');
+  for (const { name, guests } of CSA_DEPARTMENTS) {
+    for (const guest of guests) {
+      const model = party.group.getObjectByName(name).getObjectByName(guest.name);
+      assert.equal(model.position.y, 0);
+      const box = new Box3().setFromObject(model, true);
+      assert.ok(Math.abs(box.min.y) < 0.15 && box.max.y > 14, guest.name);
+      const pieces = [];
+      model.traverse(object => {
+        if (!(object instanceof Mesh)) return;
+        object.geometry.computeBoundingBox();
+        const local = object.geometry.boundingBox;
+        const center = local.getCenter(new Vector3()).applyMatrix4(object.matrixWorld);
+        const size = local.getSize(new Vector3()).multiplyScalar(model.scale.x / 2);
+        const rotation = new Matrix3().setFromMatrix4(new Matrix4().extractRotation(object.matrixWorld));
+        pieces.push(new OBB(center, size, rotation));
+      });
+      assert.ok(bounds.every(other => pieces.every(piece => !piece.intersectsOBB(other))), `${guest.name} has room to stand`);
+      bounds.push(...pieces);
+
+      const approach = W.step(CSA_ROOM_INDEX, origin, guest.x * 0.88, guest.z * 0.88, radius, party.blocks);
+      const distance = Math.hypot(guest.x - approach.x, guest.z - approach.z);
+      assert.ok(distance > 7 && distance < 11, `${guest.name} is accessible from the center`);
+      const stop = W.step(CSA_ROOM_INDEX, approach, guest.x - approach.x, guest.z - approach.z, radius, party.blocks);
+      assert.ok(Math.hypot(guest.x - stop.x, guest.z - stop.z) >= radius + 3.8 * guest.scale);
+      const before = model.matrixWorld.clone();
+      party.updateLabels(approach);
+      party.group.updateMatrixWorld(true);
+      assert.ok(before.equals(model.matrixWorld), `${guest.name} stays in place`);
+    }
   }
-  const avatar = party.group.getObjectByName(zoie.name);
-  const hand = avatar.getObjectByName('Right forearm');
-  const balls = party.group.getObjectByName('Zoie’s volleyballs').children;
-  const viewer = W.spawn(CSA_ROOM_INDEX, 'portal');
-  party.update(V.SPIKE.contact - 0.01, false, viewer);
-  const toss = balls[0].position.clone();
-  party.resetVolleyballs();
-  party.update(V.SPIKE.contact, false, viewer);
-  assert.ok(avatar.children[0].position.y > 5, 'Zoie jumps to strike');
-  hand.geometry.computeBoundingBox();
-  const palm = hand.localToWorld(new Vector3(0, hand.geometry.boundingBox.min.y + AVATAR_VOXEL_SIZE, 0));
-  assert.ok(balls[0].position.distanceTo(palm) < 2, 'the ball launches at her palm');
-  assert.ok(balls[0].position.distanceTo(toss) < 1, 'the toss and launch do not jump apart');
-  const field = W.buildBallField(CSA_ROOM_INDEX);
-  for (let frame = 0; frame < 20 * 60; frame++) party.update(1 / 60, false, viewer);
-  assert.equal(balls.filter(ball => ball.visible).length, 32);
-  for (const ball of balls) {
-    const { x, y, z } = ball.position;
-    assert.ok(x > field.minX && x < field.maxX && z > field.minZ && z < field.maxZ && y > 0 && y < field.ceiling);
-  }
-  party.resetVolleyballs();
-  party.update(8, true, viewer);
-  assert.equal(balls.filter(ball => ball.visible).length, 1);
-  assert.equal(avatar.children[0].position.y, 0, 'reduced motion does not jump');
+});
+
+test('Rain’s website stays linked from his stationary avatar', t => {
+  const material = new MeshBasicMaterial({ vertexColors: true });
+  const party = makeCsaParty(material);
+  t.after(() => { party.dispose(); material.dispose(); });
+  const rain = CSA_GUESTS.find(guest => guest.name === 'Rain Li');
+  party.group.updateMatrixWorld(true);
+  const head = party.group.getObjectByName('Rain Li').getObjectByName('Head');
+  const center = new Box3().setFromObject(head).getCenter(new Vector3());
+  const ray = new Raycaster(new Vector3(center.x, center.y, center.z + 12), new Vector3(0, 0, -1));
+  assert.ok(ray.intersectObjects(party.rainPickables, false)[0]?.object.userData.csaRainLink);
+  assert.ok(party.nearRain(rain));
+  assert.ok(!party.nearRain(W.spawn(CSA_ROOM_INDEX, 'portal')));
+  assert.equal(CSA_RAIN_LINK.href, 'https://wewantdrought.me');
 });
 
 test('the black CSA tee has only a small chest wordmark and larger cat artwork on the back', () => {
@@ -1592,37 +1537,16 @@ test('reference-based hairstyles have distinct silhouettes', () => {
   assert.ok(guest('Lydia Zheng').head.bounds().minY < guest('Amelie Hu').head.bounds().minY, 'Lydia has longer straight hair');
   assert.equal(william.torso.get(2, 21, 3), 0xe1ded7, 'the silver chain is on the chest');
   const lydia = guest('Lydia Zheng').head.get(0, -14, -8);
-  assert.ok((lydia >> 16) > (lydia >> 8 & 255) * 1.5, 'Lydia has copper-orange hair');
+  assert.ok((lydia >> 16) > (lydia >> 8 & 255) && (lydia >> 16) < 125, 'Lydia has brown hair');
   const { head } = guest('Rain Li');
   assert.ok(head.has(0, 22, 5), 'fluffy fringe rises above the old crown');
   assert.ok(head.has(-12, 8, 0) && head.has(11, 8, 0) && head.has(0, 27, 0), 'padded ear cups and arched band');
 });
 
-test('the DJ console holds a mixing-screen laptop and is flanked by white twin-ring towers', () => {
-  const stage = JOURNEY_ROOMS[CSA_ROOM_INDEX].decor;
-  const laptop = stage.find(prop => prop.model === 'csa-dj-macbook');
-  const table = W.placementBox(stage.find(prop => prop.model === 'csa-dj-booth'));
-  const laptopBox = W.placementBox(laptop);
-  assert.equal(laptop.rot, 2, 'DJ sees the laptop display');
-  assert.equal(laptop.y, 13);
-  assert.ok(laptopBox.minX > table.minX && laptopBox.maxX < table.maxX);
-  assert.ok(laptopBox.minZ > table.minZ && laptopBox.maxZ < table.maxZ);
-  assert.equal(buildModel(laptop.model).get(-16, 21, -11), 0x79e3dc, 'waveform overlay');
-  assert.equal(stage.filter(prop => prop.model === 'csa-speaker').length, 4);
-  const speaker = buildModel('csa-speaker');
-  assert.equal(speaker.get(-10, 22, 2), 0xece9e7, 'white shell');
-  assert.equal(speaker.get(0, 22, 8), 0x88e7e5, 'lower light ring');
-  assert.equal(speaker.get(0, 44, 8), 0xaeb9fc, 'upper light ring');
-});
-
-test('neither laptop has MacBook lettering on its chassis or object label', () => {
+test('the school laptop has no MacBook lettering on its chassis or object label', () => {
   const school = ALL_ITEMS.find(item => item.id === 'laptop');
-  const dj = JOURNEY_ROOMS[CSA_ROOM_INDEX].decor.find(prop => prop.model === 'csa-dj-macbook');
   assert.doesNotMatch(school.label, /macbook/i);
-  for (const { model } of [school, dj]) {
-    const laptop = buildModel(model);
-    laptop.forEach((_x, _y, z) => assert.ok(z < 12, 'no lettering protrudes from the front lip'));
-  }
+  buildModel(school.model).forEach((_x, _y, z) => assert.ok(z < 12, 'no lettering protrudes from the front lip'));
 });
 
 test('Lucas wears black athletic shorts and Daniel has a swept side part, both with the CSA tee', () => {
@@ -1636,146 +1560,6 @@ test('Lucas wears black athletic shorts and Daniel has a swept side part, both w
   assert.equal(cropped.legL.get(-4, calf, 0), lucas.skin);
   assert.ok(parted.legL.get(-4, calf, 0) < 0x303030, 'Daniel keeps long black pants');
   assert.deepEqual(cropped.shirtPrint.cells, parted.shirtPrint.cells);
-});
-
-test('the DJ meshes can be picked and the same URL is available by the booth', t => {
-  const document = globalThis.document;
-  globalThis.document = { createElement: () => ({ getContext: () => null }) };
-  t.after(() => { if (document) globalThis.document = document; else delete globalThis.document; });
-  const material = new MeshBasicMaterial({ vertexColors: true });
-  const party = makeCsaParty(material, material), dj = CSA_GUESTS.find(guest => guest.dj);
-  t.after(() => { party.dispose(); material.dispose(); });
-  party.update(0, true, { x: 0, z: CSA_STAGE_Z + 10 });
-  party.group.updateMatrixWorld(true);
-  const ray = new Raycaster(new Vector3(dj.x, 21, dj.z + 18), new Vector3(0, 0, -1));
-  const hit = ray.intersectObjects(party.djPickables, false)[0];
-  assert.ok(hit?.object.userData.csaDj);
-  assert.ok(party.nearDj({ x: 0, z: CSA_STAGE_Z + 10 }));
-  assert.ok(!party.nearDj(W.spawn(CSA_ROOM_INDEX, 'portal')));
-  assert.equal(CSA_DJ_LINK.href, 'https://wewantdrought.me');
-});
-
-test('Rain cues his headphones and works the mixer', () => {
-  assert.deepEqual(sampleCsaDj(0, true), sampleCsaDj(6, true));
-  assert.ok(sampleCsaDj(2.8, false).right.y > 21, 'Rain reaches for his headphones');
-  assert.ok(sampleCsaDj(0.3, false).right.y < 17, 'Rain works the mixer');
-  assert.notEqual(sampleCsaDj(0.3, false).vinyl, sampleCsaDj(0, false).vinyl);
-});
-
-test('Kevin carries a tablet and the disco lighting stays still in reduced motion', t => {
-  const oldDocument = globalThis.document;
-  globalThis.document = { createElement: () => ({ getContext: () => null }) };
-  t.after(() => { if (oldDocument) globalThis.document = oldDocument; else delete globalThis.document; });
-  const material = new MeshBasicMaterial({ vertexColors: true }), party = makeCsaParty(material, material);
-  t.after(() => { party.dispose(); material.dispose(); });
-  const kevin = party.group.getObjectByName('Kevin Li'), tablet = kevin.getObjectByName('Checks production cues');
-  assert.ok(tablet.isMesh && tablet.parent.isMesh, 'Kevin carries his tablet in his hand');
-  const disco = party.group.getObjectByName('Disco ball'), reflection = party.group.getObjectByName('Disco reflection');
-  assert.equal(buildCsaDiscoBall().bounds().maxY, 11);
-  assert.ok(disco.position.y > 32 && disco.position.z > CSA_STAGE_Z);
-  party.update(0, true, { x: 0, z: 80 });
-  const still = reflection.position.clone();
-  party.update(1, true, { x: 0, z: 80 });
-  assert.equal(disco.rotation.y, 0);
-  assert.ok(reflection.position.equals(still));
-  party.update(1, false, { x: 0, z: 80 });
-  assert.ok(disco.rotation.y > 0 && !reflection.position.equals(still));
-});
-
-test('Lucas keeps the moving clippers near Jason’s low fade', t => {
-  assert.deepEqual(sampleCsaCut(0, true), sampleCsaCut(6, true));
-  const oldDocument = globalThis.document;
-  globalThis.document = { createElement: () => ({ getContext: () => null }) };
-  t.after(() => { if (oldDocument) globalThis.document = oldDocument; else delete globalThis.document; });
-  const material = new MeshBasicMaterial({ vertexColors: true }), party = makeCsaParty(material, material);
-  t.after(() => { party.dispose(); material.dispose(); });
-  const client = party.group.getObjectByName('Jason Zhuang'), tool = party.group.getObjectByName('Lucas’s clippers');
-  const head = client.getObjectByName('Head'), thigh = client.getObjectByName('Seated thigh');
-  const at = { x: -51, z: -3 };
-  for (let time = 0; time < 3; time += 0.1) {
-    party.update(time === 0 ? 0 : 0.1, false, at);
-    assert.equal(thigh.rotation.x, -Math.PI / 2);
-    assert.ok(Math.abs(thigh.getWorldPosition(new Vector3()).y - CSA_BARBER_SEAT) < 0.1);
-    const tip = new Vector3(0, 1.86, 0).applyQuaternion(tool.quaternion).add(tool.position);
-    const blade = sampleCsaCut(time, false).blade;
-    assert.ok(tip.distanceTo(new Vector3(blade.x, blade.y, blade.z)) < 0.65);
-    assert.ok(tip.distanceTo(head.getWorldPosition(new Vector3())) < 6.1);
-    assert.ok(Math.abs(tip.x - CSA_BARBER_CHAIR.x) < 2);
-  }
-});
-
-test('the vertical wall has four single-color routes above a shared crash mat', () => {
-  const { grid, holds, mat } = buildBoulderingWall();
-  const wallX = grid.bounds().minX;
-  assert.equal(wallX, grid.bounds().maxX, 'wall has no overhang');
-  assert.equal(new Set(BOULDER_LANES.flatMap(lane => lane.courses.map(course => course.color))).size, 4);
-  for (const lane of BOULDER_LANES) for (const course of lane.courses) {
-    const start = sampleBouldering(lane, course, 0, false), top = sampleBouldering(lane, course, BOULDER_TOP_TIME, false);
-    assert.ok(top.hips.y > start.hips.y + 18);
-    assert.equal(top.hips.z, start.hips.z, 'climbs in its own lane');
-    assert.deepEqual(sampleBouldering(lane, course, BOULDER_CYCLE, false), start, 'descends to the mat before another route');
-    assert.deepEqual(sampleBouldering(lane, course, 0, true), sampleBouldering(lane, course, 60, true));
-    for (const { x, y, z } of [start.grip[1], start.grip[3]]) {
-      assert.equal(y, (mat.bounds().maxY + 1) * MAT_VOXEL_HEIGHT);
-      assert.ok(mat.has(Math.floor(x), 2, Math.floor(z)));
-    }
-    const rocks = course.holds.flat();
-    for (const { x, y, z } of rocks) {
-      assert.equal(holds.get(Math.floor(x * 2), Math.floor(y * 2), Math.floor(z * 2)), course.color);
-    }
-    for (let time = 0; time <= BOULDER_TOP_TIME; time += 0.041) {
-      const { grip } = sampleBouldering(lane, course, time, false);
-      const moving = grip.filter(point => !rocks.some(({ x, y, z }) =>
-        Math.hypot(x - point.x, y - point.y, z - point.z) < 1e-6));
-      if (time > 3) assert.ok(moving.length <= 1, 'at least three limbs stay on their selected color');
-      assert.ok(grip.every(point => point.x < wallX));
-    }
-  }
-});
-
-test('both climbers reach their randomly selected holds without intersecting each other', t => {
-  const oldDocument = globalThis.document;
-  globalThis.document = { createElement: () => ({ getContext: () => null }) };
-  t.after(() => { if (oldDocument) globalThis.document = oldDocument; else delete globalThis.document; });
-  let draws = 0;
-  const material = new MeshBasicMaterial({ vertexColors: true });
-  const party = makeCsaParty(material, material, () => draws++ < 2 ? 0 : 0.99);
-  t.after(() => { party.dispose(); material.dispose(); });
-  const viewer = { x: 77, z: 0 };
-  const climbers = CLIMBER_NAMES.map(name => {
-    const avatar = party.group.getObjectByName(name);
-    const limbs = ['Left forearm', 'Left climbing shoe', 'Right forearm', 'Right climbing shoe'].map(name => avatar.getObjectByName(name));
-    limbs.forEach(limb => limb.geometry.computeBoundingBox());
-    return { avatar, limbs };
-  });
-  const bounds = [new Box3(), new Box3()];
-  const wallX = buildBoulderingWall().grid.bounds().minX;
-  const dt = BOULDER_CYCLE / 250;
-  for (let frame = 0; frame < 500; frame++) {
-    const time = frame * dt;
-    party.update(frame ? dt : 0, false, viewer);
-    climbers.forEach(({ avatar, limbs }, index) => {
-      const lane = BOULDER_LANES[index], elapsed = Math.max(0, time - lane.delay);
-      const course = lane.courses[Number(elapsed >= BOULDER_CYCLE)];
-      const pose = sampleBouldering(lane, course, elapsed % BOULDER_CYCLE, false);
-      assert.ok(Math.abs(avatar.position.y - pose.hips.y) < 1e-6 && avatar.children[0].rotation.x === 0);
-      limbs.forEach((limb, slot) => {
-        const { x, y, z } = pose.grip[slot];
-        const box = limb.geometry.boundingBox;
-        const tip = limb.localToWorld(slot % 2
-          ? new Vector3(0, box.min.y, box.max.z - AVATAR_VOXEL_SIZE / 2)
-          : new Vector3(0, box.min.y + AVATAR_VOXEL_SIZE, 0));
-        const distance = tip.distanceTo(new Vector3(x, y, z));
-        assert.ok(distance < 0.8, `${avatar.name} ${limb.name} misses its grip by ${distance.toFixed(2)} at ${time.toFixed(2)} s`);
-      });
-      bounds[index].setFromObject(avatar, true);
-      assert.ok(bounds[index].max.x <= wallX, `${avatar.name} clips the wall at ${time.toFixed(2)} s (x=${bounds[index].max.x.toFixed(2)})`);
-    });
-    assert.ok(!bounds[0].intersectsBox(bounds[1]), 'all rendered limbs stay in their own lane');
-  }
-  assert.equal(draws, 4, 'each climber reselects once while on the mat');
-  assert.equal(party.group.getObjectByName('Bouldering crash mat').scale.y, MAT_VOXEL_HEIGHT);
-  assert.ok(!W.blocked(CSA_ROOM_INDEX, viewer.x, viewer.z, 2));
 });
 
 test('the floating arrows mark the walkable aisle from every spawn to its exit', () => {

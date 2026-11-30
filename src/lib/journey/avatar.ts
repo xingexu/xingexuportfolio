@@ -9,7 +9,6 @@ export type AvatarParts = {
   shoulderX: number;
   hipX: number;
   head: Grid; torso: Grid; armL: Grid; armR: Grid; legL: Grid; legR: Grid;
-  shirtPrint?: Grid;
   propeller?: Grid;
   propellerY?: number;
 };
@@ -18,7 +17,6 @@ const SKIN = 0xf8e1d0, SKIN_DARK = 0xecc9b4, HAIR = 0x1d1714, EYE = 0x15161a;
 const HEIGHTS: Record<number, number> = { 7: 20, 8: 21, 9: 22, 10: 23, 11: 24, 12: 26, 13: 27, 14: 29, 15: 30, 16: 31, 17: 32, 18: 34 };
 export const avatarHeight = (age: number) => HEIGHTS[Math.max(7, Math.min(18, Math.round(age)))];
 export const AVATAR_VOXEL_SIZE = 0.5;
-export const SHIRT_PRINT_VOXEL_SIZE = 0.125;
 
 type Look = { top: Color; topDark: Color; pants: Color; shoe: Color; sole: Color; accent: Color; hood: boolean; shorts: boolean; slides: boolean };
 const LOOKS: Record<Outfit, Look> = {
@@ -26,7 +24,6 @@ const LOOKS: Record<Outfit, Look> = {
   starwars: { top: 0x1c1c22, topDark: 0x121216, pants: 0x3c4f6e, shoe: 0xf3f3f3, sole: 0xd8d8d8, accent: 0xe03a3a, hood: true, shorts: false, slides: false },
   stussy: { top: 0x272729, topDark: 0x1b1b1d, pants: 0xa1a1a1, shoe: 0xd8ccb4, sole: 0xc6b99d, accent: 0xece9e2, hood: true, shorts: false, slides: true },
   western: { top: 0x222226, topDark: 0x151518, pants: 0x29292e, shoe: 0x25232a, sole: 0x373438, accent: 0x4d4748, hood: true, shorts: false, slides: false },
-  csa: { top: 0x26252a, topDark: 0x19181c, pants: 0x202024, shoe: 0x161619, sole: 0x303035, accent: 0xf6efe4, hood: false, shorts: false, slides: false },
 };
 
 const fabric = (tone: Color, lift = 1) => (x: number, y: number, z: number) =>
@@ -115,61 +112,24 @@ function straightLeg(side: -1 | 1, length: number, look: Look) {
   return leg;
 }
 
-function csaTee(height: number, ink: Color) {
-  const print = new Grid(), back = new Grid(), top = height - 10;
-  const wordmark = [
-    ".## .## .## #.# #...# .#.",
-    "#.. ##. ..# #.# #.#.# #.#",
-    "#.. .## ### #.# #.#.# #.#",
-    ".## ##. .## .## .#.#. .#.",
-  ];
-  wordmark.forEach((row, dy) => [...row].forEach((pixel, x) => {
-    if (pixel === "#") print.set(x - 1, top - dy, 16, ink);
-  }));
-  back.text("CSA AT", -19, top - 4, 0, ink);
-  back.text("WESTERN", -19, top - 10, 0, ink);
-  const cat = (x: number, y: number, flip = false) => {
-    const rows = [
-      "..........##....", "..........##....", "...........##...", "...........###..",
-      "#...#.......##..", "##.##......###..", "#####....#####..", "#.#.##########..",
-      "#############...", ".######.####....", "...####...###...", "..##.##....###..",
-    ];
-    rows.forEach((row, dy) => [...row].forEach((pixel, dx) => {
-      if (pixel === "#") back.set(x + (flip ? row.length - dx - 1 : dx), y - dy, 0, ink);
-    }));
-  };
-  cat(5, top - 7, true);
-  cat(-5, top - 20);
-  cat(-19, top - 32, true);
-  for (const [x, y, radius] of [[-13, top - 19, 5], [16, top - 24, 3], [3, top - 42, 4], [-19, top - 28, 2], [18, top - 39, 3]]) {
-    back.box(x - radius, y, 0, radius * 2 + 1, 1, 1, 0xcfc4d6)
-      .box(x, y - radius, 0, 1, radius * 2 + 1, 1, 0xcfc4d6).set(x, y, 0, ink);
-    if (radius > 3) for (const dx of [-2, 2]) for (const dy of [-2, 2]) back.set(x + dx, y + dy, 0, 0xa493a9);
-  }
-  back.forEach((x, y, _z, color) => { if (y > 4) print.set(-x - 1, y, -17, color); });
-  return print;
-}
-
-export function buildAvatar(age: number, outfit: Outfit, style?: Partial<Pick<Look, "top" | "topDark" | "shorts">> & { skin?: Color; skinDark?: Color; hair?: Color }): AvatarParts {
+export function buildAvatar(age: number, outfit: Outfit, style?: Partial<Pick<Look, "top" | "topDark">> & { skin?: Color; skinDark?: Color }): AvatarParts {
   const look = { ...LOOKS[outfit], ...style };
   const skin = style?.skin ?? SKIN, skinDark = style?.skinDark ?? SKIN_DARK;
-  const hair = style?.hair ?? HAIR;
   const western = outfit === "western";
-  const csa = outfit === "csa", adult = western || csa;
   const H = avatarHeight(age), t = (Math.min(18, Math.max(7, age)) - 7) / 11;
-  const headH = !adult && age >= 13 ? 8 : 7;
+  const headH = !western && age >= 13 ? 8 : 7;
   const legs = Math.round((H - headH) * (0.5 + 0.06 * t));
   const torsoH = H - headH - legs;
-  const W = !adult && age >= 14 ? 8 : 6, hw = W / 2, D = 4, armW = 2;
+  const W = !western && age >= 14 ? 8 : 6, hw = W / 2, D = 4, armW = 2;
   const head = new Grid(), torso = new Grid(), armL = new Grid(), armR = new Grid(), legL = new Grid(), legR = new Grid();
 
   // Head, built from its base (neck) upward.
   head.box(-4, 0, -4, 8, headH, 8, skin)
-    .box(-4, headH - 2, -4, 8, 2, 8, hair).box(-4, 0, -4, 8, headH, 2, hair).box(-4, 2, -4, 1, headH - 2, 6, hair).box(3, 2, -4, 1, headH - 2, 6, hair);
-  head.box(-4, headH - 3, 3, 8, 1, 1, hair).box(-3, headH - 4, 3, 2, 1, 1, hair);
+    .box(-4, headH - 2, -4, 8, 2, 8, HAIR).box(-4, 0, -4, 8, headH, 2, HAIR).box(-4, 2, -4, 1, headH - 2, 6, HAIR).box(3, 2, -4, 1, headH - 2, 6, HAIR);
+  head.box(-4, headH - 3, 3, 8, 1, 1, HAIR).box(-3, headH - 4, 3, 2, 1, 1, HAIR);
   const eyeY = headH - 5;
   head.set(-2, eyeY, 3, EYE).set(1, eyeY, 3, EYE).set(-2, eyeY + 1, 3, EYE).set(1, eyeY + 1, 3, EYE);
-  if (!adult) head.set(-3, eyeY - 1, 3, 0xf3a9a0).set(2, eyeY - 1, 3, 0xf3a9a0);
+  if (!western) head.set(-3, eyeY - 1, 3, 0xf3a9a0).set(2, eyeY - 1, 3, 0xf3a9a0);
   head.set(-1, eyeY - 2, 3, 0xc46b5a).set(0, eyeY - 2, 3, 0xc46b5a);
   let propeller: Grid | undefined;
   if (outfit === "kid") {
@@ -197,11 +157,6 @@ export function buildAvatar(age: number, outfit: Outfit, style?: Partial<Pick<Lo
     const x = side < 0 ? -armW : 0;
     arm.box(x, -armLen + 2, -1, armW, armLen - 2, 2, look.top).box(x, -armLen, -1, armW, 2, 2, skin);
     if (outfit === "kid") arm.box(x, -armLen + 2, -1, armW, armLen - 5, 2, skin);
-    else if (csa) {
-      const sleeve = Math.max(2, Math.floor(armLen / 3));
-      arm.box(x, -armLen, -1, armW, armLen - sleeve, 2, skin)
-        .box(x, -sleeve, -1, armW, 1, 2, look.topDark);
-    }
     else arm.box(x, -armLen + 2, -1, armW, 1, 2, look.topDark);
   }
   if (outfit === "kid") {
@@ -217,7 +172,7 @@ export function buildAvatar(age: number, outfit: Outfit, style?: Partial<Pick<Lo
     if (look.shorts) {
       leg.box(x, -Math.round(legs * 0.45), -D / 2, w, Math.round(legs * 0.45), D, look.pants);
       leg.box(x, -legs + footH, -1, w, legs - footH - Math.round(legs * 0.45), 2, skin);
-      leg.box(x, -legs + footH, -1, w, 1, 2, csa ? look.shoe : 0xf4f4f4);
+      leg.box(x, -legs + footH, -1, w, 1, 2, 0xf4f4f4);
     } else {
       leg.box(x, -legs + footH, -D / 2, w, legs - footH, D, look.pants);
     }
@@ -246,7 +201,6 @@ export function buildAvatar(age: number, outfit: Outfit, style?: Partial<Pick<Lo
   return {
     height: H, hip: legs, shoulder: legs + torsoH - 1, shoulderX: hw, hipX: 0,
     head: fineHead, torso: fineTorso, armL: fineArmL, armR: fineArmR,
-    shirtPrint: csa ? csaTee(torsoH * 8, look.accent) : undefined,
     legL: fineLegL, legR: fineLegR,
     propeller: propeller && finePart(propeller), propellerY: headH + 3,
   };

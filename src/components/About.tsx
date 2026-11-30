@@ -2,14 +2,13 @@
 
 import { Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { useSearchParams } from "next/navigation";
-import { CHAPTERS, CSA_RAIN_LINK, CSA_POSTER_ID, CSA_ROOM_INDEX, JOURNEY_ROOMS, JOURNEY_START_INDEX, WESTERN_CABINET_ID, WESTERN_INDEX, WESTERN_LIGHT_SWITCH_ID, ageLabel, chapterAccent, itemById, type JourneyLink } from "@/lib/journey/data";
-import CsaRoster from "./CsaRoster";
+import { CHAPTERS, JOURNEY_START_INDEX, WESTERN_CABINET_ID, WESTERN_INDEX, WESTERN_LIGHT_SWITCH_ID, ageLabel, chapterAccent, itemById, type JourneyLink } from "@/lib/journey/data";
 import { LINKS } from "@/app/data";
 import JourneyWorld, { type CameraMode, type JourneyControls, type JourneyStatus, type TransitionInfo } from "./JourneyWorld";
 import ObjectPreview from "./ObjectPreview";
 import { TransitionLink } from "./PageTransitions";
 
-type Opened = { kind: "item"; id: string } | { kind: "objects"; chapter: number } | { kind: "finale" | "party" } | null;
+type Opened = { kind: "item"; id: string } | { kind: "objects"; chapter: number } | { kind: "finale" } | null;
 
 const FINAL_LINKS: JourneyLink[] = [
   { href: "/projects", label: "Projects" },
@@ -103,14 +102,38 @@ function DormWelcome() {
     : null;
 }
 
+function DormEntrance({ opening, finish }: { opening: boolean; finish: () => void }) {
+  useEffect(() => {
+    if (!opening) return;
+    const fallback = window.setTimeout(finish, 1200);
+    return () => window.clearTimeout(fallback);
+  }, [opening, finish]);
+
+  return (
+    <div className="journey-entrance" data-opening={opening || undefined}
+      onAnimationEnd={event => { if (opening && event.target === event.currentTarget) finish(); }}>
+      <div className="journey-entrance-art" aria-hidden="true">
+        <span className="journey-entrance-plaque">Ontario Hall</span>
+        <div className="journey-entrance-frame">
+          <div className="journey-entrance-door">
+            <span className="journey-entrance-handle" />
+          </div>
+        </div>
+      </div>
+      <p className="journey-entrance-status" role="status">Opening the dorm<span aria-hidden="true">…</span></p>
+    </div>
+  );
+}
+
 export default function About() {
   const controls = useRef<JourneyControls | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
-  const [status, setStatus] = useState<JourneyStatus>({ chapter: JOURNEY_START_INDEX, age: JOURNEY_ROOMS[JOURNEY_START_INDEX].ageFrom, nearby: [] });
+  const [status, setStatus] = useState<JourneyStatus>({ chapter: JOURNEY_START_INDEX, age: CHAPTERS[JOURNEY_START_INDEX].ageFrom, nearby: [] });
   const [opened, setOpened] = useState<Opened>(null);
   const [visited, setVisited] = useState<Set<string>>(() => new Set());
   const [transition, setTransition] = useState<TransitionInfo | null>(null);
+  const [entrance, setEntrance] = useState<"loading" | "opening" | "done">("loading");
   const [moved, setMoved] = useState(false);
   const [camera, setCamera] = useState<CameraMode>({ front: false, tilt: false });
   const near = status.nearby.map(id => itemById(id)).find(Boolean) ?? null;
@@ -126,6 +149,11 @@ export default function About() {
   const browse = (chapter: number) => setOpened({ kind: "objects", chapter });
   const onFinale = useCallback(() => setOpened({ kind: "finale" }), []);
   const onMove = useCallback(() => setMoved(true), []);
+  const finishEntrance = useCallback(() => setEntrance("done"), []);
+  const onReady = useCallback((mode: "scene" | "fallback") => {
+    const animate = mode === "scene" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setEntrance(animate ? "opening" : "done");
+  }, []);
 
   const dialogPage = opened?.kind === "item" ? opened.id : opened?.kind;
   useEffect(() => {
@@ -141,54 +169,50 @@ export default function About() {
     }
   }, [dialogPage]);
 
-  const inParty = status.chapter === CSA_ROOM_INDEX;
   const roomHint = status.chapter === WESTERN_INDEX ? "Open Objects to visit earlier rooms." : "Follow the floating arrows to the next door.";
-  const secretTransition = transition?.direction === "portal";
-  const target = transition ? JOURNEY_ROOMS[transition.to] : null;
-  const transitionTitle = target && (secretTransition && transition?.to !== CSA_ROOM_INDEX ? target.place : target.stop);
+  const entering = entrance !== "done";
+  const exploring = !entering && !transition;
+  const target = transition ? CHAPTERS[transition.to] : null;
   const chapterItems = item ? CHAPTERS[item.chapter].items : [];
   const itemIndex = item ? chapterItems.findIndex(entry => entry.id === item.id) : -1;
 
   return (
-    <section className="about-page journey-page" aria-label="Xinge’s life in 3D, from age 7 to 18" data-chapter={JOURNEY_ROOMS[status.chapter].id}>
+    <section className="about-page journey-page" aria-label="Xinge’s life in 3D, from age 7 to 18" data-chapter={CHAPTERS[status.chapter].id}>
       <h1 className="sr-only">ZINGER: growing up, from age 7 to 18</h1>
-      <p className="sr-only" id="journey-help">W and S or the up and down arrows move. A and D or the left and right arrows turn. {inParty ? "Use Return to dorm to leave CSA After Hours." : "Follow the floating arrows through the center aisle to the far door, or use Objects to switch rooms without walking."} Press Space or tap Jump to jump. Press F to see yourself from the front or return to the rear view. Q tilts up. Press E to inspect an object. {status.chapter === WESTERN_INDEX && "Press E by the entry switch for the desk lamps, or by your bed to sleep and wake up. When Richard blocks the way, press P or tap Push Richard. "}Near a volleyball, press R or tap Spike for a jump spike or Set for three overhead sets. Walk into a volleyball to kick it. You can also drag to move or tap or click to inspect.</p>
-      <JourneyWorld controls={controls} blocked={opened !== null} visited={visited}
-        onStatus={setStatus} onOpen={openItem} onTransition={setTransition} onFinale={onFinale} onMove={onMove} onCameraChange={setCamera} />
+      <p className="sr-only" id="journey-help">W and S or the up and down arrows move. A and D or the left and right arrows turn. Follow the floating arrows through the center aisle to the far door, or use Objects to switch rooms without walking. Press Space or tap Jump to jump. Press F to see yourself from the front or return to the rear view. Q tilts up. Press E to inspect an object. {status.chapter === WESTERN_INDEX && "Press E by the entry switch for the desk lamps, or by your bed to sleep and wake up. When Richard blocks the way, press P or tap Push Richard. "}Near a volleyball, press R or tap Spike for a jump spike or Set for three overhead sets. Walk into a volleyball to kick it. You can also drag to move or tap or click to inspect.</p>
+      <JourneyWorld controls={controls} blocked={entering || opened !== null} entering={entering} visited={visited}
+        onReady={onReady} onStatus={setStatus} onOpen={openItem} onTransition={setTransition} onFinale={onFinale} onMove={onMove} onCameraChange={setCamera} />
+      {entering && <DormEntrance opening={entrance === "opening"} finish={finishEntrance} />}
 
-      {status.chapter === WESTERN_INDEX && !moved && !transition && (
+      {status.chapter === WESTERN_INDEX && !moved && exploring && (
         <Suspense fallback={null}><DormWelcome /></Suspense>
       )}
 
-      {target && transition && transitionTitle && (
+      {target && transition && (
         <div className="journey-card" key={transition.to} style={{ "--journey-accent": `#${chapterAccent(transition.to).toString(16).padStart(6, "0")}` } as CSSProperties}>
-          <button type="button" className="journey-pass" onClick={() => controls.current?.skip()} aria-label={secretTransition ? `${transitionTitle}. Skip transition.` : `${target.stop}, chapter ${transition.to + 1} of ${CHAPTERS.length}. Skip transition.`}>
-            {!secretTransition && <span className="journey-route" aria-hidden="true">{CHAPTERS.map((room, i) =>
-              <span key={room.id} data-progress={i === transition.to ? "current" : i < transition.to ? "passed" : "upcoming"} />)}</span>}
-            <span className="journey-pass-index" aria-hidden="true">{secretTransition ? (transition.to === CSA_ROOM_INDEX ? "SECRET ROOM" : "BACK TO THE DORM") : `CHAPTER ${target.number} / ${String(CHAPTERS.length).padStart(2, "0")}`}</span>
-            <strong><Typed text={transitionTitle} delay={420} /></strong>
-            {target.stopNote && <span className="journey-pass-note"><Typed text={target.stopNote} delay={550 + transitionTitle.length * 45} speed={30} /></span>}
+          <button type="button" className="journey-pass" onClick={() => controls.current?.skip()} aria-label={`${target.stop}, chapter ${transition.to + 1} of ${CHAPTERS.length}. Skip transition.`}>
+            <span className="journey-route" aria-hidden="true">{CHAPTERS.map((room, i) =>
+              <span key={room.id} data-progress={i === transition.to ? "current" : i < transition.to ? "passed" : "upcoming"} />)}</span>
+            <span className="journey-pass-index" aria-hidden="true">{`CHAPTER ${target.number} / ${String(CHAPTERS.length).padStart(2, "0")}`}</span>
+            <strong><Typed text={target.stop} delay={420} /></strong>
+            {target.stopNote && <span className="journey-pass-note"><Typed text={target.stopNote} delay={550 + target.stop.length * 45} speed={30} /></span>}
           </button>
         </div>
       )}
 
-      {!transition && !opened && <>
+      {exploring && !opened && <>
         <aside className="journey-keys" aria-label="Keyboard shortcuts">
           <span><kbd>W</kbd><kbd>S</kbd><kbd>↑</kbd><kbd>↓</kbd> Walk</span>
           <span><kbd>A</kbd><kbd>D</kbd><kbd>←</kbd><kbd>→</kbd> Turn</span>
           <span><kbd>E</kbd> Use / Inspect</span>
           <span><kbd>Space</kbd> Jump</span>
-          {!moved && !inParty && <span>{roomHint}</span>}
+          {!moved && <span>{roomHint}</span>}
         </aside>
-        {!moved && !inParty && !near && !status.volley && <p className="journey-touch-note">Drag the scene or use the joystick. {roomHint}</p>}
+        {!moved && !near && !status.volley && <p className="journey-touch-note">Drag the scene or use the joystick. {roomHint}</p>}
       </>}
 
-      {!opened && !transition && (near || status.volley || status.bedAction || status.canPush || inParty) && (
+      {exploring && !opened && (near || status.volley || status.bedAction || status.canPush) && (
         <div className="journey-prompts">
-          {inParty && <button type="button" className="journey-prompt journey-csa-action" onClick={() => { controls.current?.leaveCsa(); controls.current?.focus(); }}>← Return to dorm</button>}
-          {status.rainNearby && <a className="journey-prompt journey-csa-action" href={CSA_RAIN_LINK.href} target="_blank" rel="noopener noreferrer" aria-keyshortcuts="E">
-            <kbd aria-hidden="true">E</kbd><span>{CSA_RAIN_LINK.label} ↗</span><span className="sr-only"> (opens in a new tab)</span>
-          </a>}
           {status.bedAction && <button type="button" className="journey-prompt" onClick={() => { controls.current?.interact(); controls.current?.focus(); }} aria-keyshortcuts="E">
             <kbd aria-hidden="true">E</kbd><span>{status.bedAction}</span>
           </button>}
@@ -214,14 +238,14 @@ export default function About() {
         </button>
       )}
 
-      {!transition && <Joystick controls={controls} />}
-      {!transition && !opened && <button type="button" className="journey-jump" onClick={() => controls.current?.jump()} aria-keyshortcuts="Space">Jump <span aria-hidden="true">↑</span></button>}
-      {!transition && <div className="journey-tools" role="group" aria-label="Camera and objects">
+      {exploring && <Joystick controls={controls} />}
+      {exploring && !opened && <button type="button" className="journey-jump" onClick={() => controls.current?.jump()} aria-keyshortcuts="Space">Jump <span aria-hidden="true">↑</span></button>}
+      {exploring && <div className="journey-tools" role="group" aria-label="Camera and objects">
         <button type="button" onClick={() => controls.current?.toggleCamera("tilt")} aria-pressed={camera.tilt} aria-keyshortcuts="Q">Tilt up <kbd aria-hidden="true">Q</kbd></button>
         <button type="button" title="See yourself from the front (F)" onClick={() => controls.current?.toggleCamera("front")} aria-pressed={camera.front} aria-keyshortcuts="F">Front view <kbd aria-hidden="true">F</kbd></button>
-        <button type="button" onClick={() => inParty ? setOpened({ kind: "party" }) : browse(status.chapter)} aria-haspopup="dialog">{inParty ? "Guests" : "Objects"}</button>
+        <button type="button" onClick={() => browse(status.chapter)} aria-haspopup="dialog">Objects</button>
       </div>}
-      {MUSIC_URL && <JourneyMusic src={MUSIC_URL} />}
+      {MUSIC_URL && !entering && <JourneyMusic src={MUSIC_URL} />}
       <TransitionLink href="/home" replace className="journey-back">Back to portfolio <span aria-hidden="true">→</span></TransitionLink>
 
       <dialog ref={dialog} className="journey-dialog" aria-labelledby="journey-dialog-title"
@@ -253,7 +277,6 @@ export default function About() {
             </video> : <ObjectPreview model={item.id === WESTERN_LIGHT_SWITCH_ID && status.dormLampsOn ? "dorm-light-switch-on" : item.model} label={item.label} />}
             {item.description && <p className="journey-copy">{item.description}</p>}
             {item.links && <div className="journey-links">{item.links.map(link => <StoryLink key={link.href} link={link} />)}</div>}
-            {item.id === CSA_POSTER_ID && <button type="button" className="journey-continue journey-csa-action" onClick={() => { controls.current?.visitCsa(); close(); }}>Step through the poster <span aria-hidden="true">↗</span></button>}
             {item.id === WESTERN_LIGHT_SWITCH_ID && item.chapter === status.chapter && <button type="button" className="journey-continue" onClick={() => controls.current?.toggleDormLamps()}>{lampAction}</button>}
             {item.id === WESTERN_CABINET_ID && item.chapter === status.chapter && <button type="button" className="journey-continue" onClick={() => { controls.current?.toggleCabinet(); close(); }}>{cabinetAction}</button>}
             {chapterItems.length > 1 && <nav className="journey-item-nav" aria-label={`More from ${home.place}`}>
@@ -263,12 +286,6 @@ export default function About() {
             </nav>}
           </>;
         })()}
-        {opened?.kind === "party" && <>
-          <p className="journey-eyebrow">Western University · Secret room</p>
-          <h2 id="journey-dialog-title">CSA After Hours</h2>
-          <CsaRoster />
-          <div className="journey-links"><StoryLink link={CSA_RAIN_LINK} /></div>
-        </>}
         {opened?.kind === "finale" && <>
           <p className="journey-eyebrow">Age 18 · today</p>
           <h2 id="journey-dialog-title">That’s me, so far.</h2>

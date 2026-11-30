@@ -14,8 +14,8 @@ export type JourneyItem = Placement & {
   links?: JourneyLink[];
   video?: { src: string; label: string; captions?: string; poster: string };
 };
-export type Outfit = "kid" | "starwars" | "stussy" | "western" | "csa";
-export type Floor = "tarmac" | "wood" | "tile" | "carpet" | "gym" | "laminate" | "auditorium";
+export type Outfit = "kid" | "starwars" | "stussy" | "western";
+export type Floor = "tarmac" | "wood" | "tile" | "carpet" | "gym" | "laminate";
 export type Roommate = { id: string; x: number; z: number; seatFacing: Rot; fridge: string; fridgeVia: readonly Vec2[]; pad: string; via: readonly [Vec2, Vec2, Vec2, Vec2] };
 export const WESTERN_LIGHT_SWITCH_ID = "dorm-light-switch";
 export const WESTERN_BED_ID = "ohall-bed";
@@ -281,6 +281,10 @@ const ROOMS: Chapter[] = [
       { id: "laundry", model: "laundry-basket", x: -56, z: 17, rot: 1, label: "Laundry basket", title: "Laundry basket" },
     ],
     decor: [
+      { model: "dorm-runner", x: WESTERN_ENTRY_X, z: 42, solid: false },
+      { model: "dorm-pinboard", x: 63.25, z: 8, y: 24, rot: 3, solid: false },
+      { model: "dorm-desk-notes", x: 51.5, z: -21, y: 18, rot: 3, solid: false },
+      { model: "dorm-bedside", x: 44, z: -58.5, y: 10, solid: false },
       { model: "capco-throw", x: MY_BED.x, z: MY_BED.z + 11, y: 4.5, solid: false },
       { model: "capco-stitch", x: MY_BED.x + 4.5, z: MY_BED.z + 12.5, y: 9, solid: false },
       { model: "monitor-headlight", x: 55.75, z: -14, y: 31, rot: 3, solid: false },
@@ -300,22 +304,8 @@ const ROOMS: Chapter[] = [
 export const CHAPTERS = ROOMS.map(chapter => chapter.outdoor || chapter.id === "western" ? chapter : expandRoom(chapter));
 export const WESTERN_INDEX = CHAPTERS.findIndex(chapter => chapter.id === "western");
 export const JOURNEY_START_INDEX = WESTERN_INDEX;
-export const CSA_POSTER_ID = "csa";
-export const CSA_ROOM_INDEX = CHAPTERS.length;
-export const CSA_RADIUS = 96;
-export const CSA_LINEUP_RADIUS = 73;
-export const CSA_SEATING_RADIUS = 85;
-export const CSA_RAIN_LINK: JourneyLink = { href: "https://wewantdrought.me", label: "Rain Li’s website" };
-export const JOURNEY_ROOMS: readonly Chapter[] = [...CHAPTERS, {
-  id: "csa-after-hours", stop: "CSA After Hours", number: "", place: "CSA After Hours", location: "Western University",
-  heading: "CSA After Hours", intro: "A circular auditorium with the CSA team gathered by department.", stopNote: "Behind the poster · Western University",
-  ageFrom: 18, ageTo: 18, outfit: "csa", outfitLabel: "Black CSA tee · black pants",
-  width: (CSA_RADIUS + 2) * 2, depth: (CSA_RADIUS + 2) * 2, floor: "auditorium", wall: 0x392b41, trim: 0x765246, background: 0x201828,
-  doorLabel: "DORM", items: [],
-  decor: [],
-}];
 const CHAPTER_ACCENTS = [0x89cced, 0xffcf79, 0x80ddc5, 0xfaac96, 0x91b8f3, 0xc4a2ff];
-export const chapterAccent = (index: number) => index === CSA_ROOM_INDEX ? 0xff8d6b : CHAPTER_ACCENTS[index] ?? CHAPTER_ACCENTS[0];
+export const chapterAccent = (index: number) => CHAPTER_ACCENTS[index] ?? CHAPTER_ACCENTS[0];
 export const ALL_ITEMS = CHAPTERS.flatMap((chapter, index) => chapter.items.map(item => ({ ...item, chapter: index })));
 export const itemById = (id: string) => ALL_ITEMS.find(item => item.id === id);
 export const ageLabel = (chapter: Chapter) => chapter.ageFrom === chapter.ageTo ? `${chapter.ageFrom}` : `${chapter.ageFrom}–${chapter.ageTo}`;

@@ -238,6 +238,62 @@ function dormHeadphones(g: Grid) {
   }
 }
 
+function dormPinboard(g: Grid) {
+  const wood = 0x71503c;
+  g.box(-14, 0, -1, 28, 19, 2, wood)
+    .box(-13, 1, 1, 26, 17, 1, (x, y) => shade(0xba925e, 0.87 + hash3(x, y, 1) * 0.18))
+    .box(-14, 18, 1, 28, 1, 1, 0xb38b63);
+  g.box(-11, 5, 2, 11, 10, 1, 0xf6eee0)
+    .box(-10, 7, 3, 9, 7, 1, (x, y) => {
+      const ridge = 7 + Math.max(0, 3 - Math.abs(x + 7), 5 - Math.abs(x + 4));
+      return y > ridge ? 0x96b8d1 : y === ridge ? 0xdeeced : y < 9 ? 0x557968 : 0x65758e;
+    })
+    .set(-6, 15, 3, 0xd36259);
+  g.box(3, 9, 2, 8, 7, 1, 0xcbd0eb)
+    .box(4, 13, 3, 5, 1, 1, 0x655b84).box(4, 11, 3, 3, 1, 1, 0x827799).set(7, 15, 3, 0x575d86);
+  g.box(4, 2, 2, 7, 5, 1, 0xf6d593)
+    .box(5, 4, 3, 4, 1, 1, 0x956042).set(9, 6, 3, 0xc46a48);
+}
+
+function dormDeskNotes(g: Grid) {
+  g.box(-9, 0, -6, 14, 3, 14, 0x4d4966)
+    .box(-8, 1, -5, 13, 1, 13, 0xece5da)
+    .box(-8, 3, -5, 12, 1, 12, 0x746889)
+    .box(-7, 4, -3, 4, 1, 6, 0xd6c1a9)
+    .box(7, 0, -4, 2, 1, 10, 0xd09552)
+    .set(7, 0, 6, 0x454350).set(8, 0, -5, 0xd89792);
+  for (let z = -5; z <= 6; z += 3) g.box(-10, 2, z, 3, 3, 1, 0x424251);
+}
+
+function dormBedside(g: Grid) {
+  g.box(-11, 0, -4, 12, 2, 8, 0x413b43)
+    .box(-10, 2, -3, 10, 1, 6, (x, _y, z) => {
+      if (z === 2) return 0x485365;
+      return x > -8 && x < -2 ? 0x819bb6 : 0x323944;
+    });
+  for (let y = 0; y <= 11; y++) {
+    disc(g, 6, y, -1, y < 2 || y > 9 ? 3 : 4, (x, z) =>
+      y >= 10 ? 0x44404c : shade(y < 2 ? 0x4d7b81 : 0x759b9c, x > 6 && z < 0 ? 1.16 : 0.92));
+  }
+  g.box(5, 11, -2, 3, 2, 1, 0x4c4854);
+}
+
+function dormRunner(g: Grid) {
+  const width = 48, length = 80;
+  g.box(-width / 2, 0, -length / 2, width, 1, length, (x, _y, z) => {
+    const edge = Math.min(x + width / 2, width / 2 - 1 - x);
+    const end = Math.min(z + length / 2, length / 2 - 1 - z);
+    const diamond = Math.abs(x + 0.5) + Math.abs(((z + length / 2) % 20) - 9.5);
+    const tone = end < 3 || edge < 3 ? 0x3d384c
+      : edge < 5 || end < 5 ? 0xd9c3a7
+      : diamond > 8 && diamond < 12 ? 0xb89487 : 0x74657e;
+    return shade(tone, 0.9 + hash3(x, 1, z) * 0.17);
+  });
+  for (let x = -22; x < 24; x += 2) {
+    g.box(x, 0, -43, 1, 1, 3, 0xd9c3a7).box(x, 0, 40, 1, 1, 3, 0xd9c3a7);
+  }
+}
+
 function dormSnacks(g: Grid) {
   const chipBag = 0xe6a342, cookieBag = 0x6474b4, pocky = 0xb63850;
   for (const [x, z, width, height, color, label] of [
@@ -440,6 +496,8 @@ const GLASS = 0x9dd8e4;
 const DETAIL_VOXELS = new Set(["macbook", "glass-trophy-third", "glass-trophy-first", "buldak-bowl", "pink-court-shoes", "molten-volleyball", "cs-ivey", "poster-csa", "poster-wds", "poster-wfn", "dorm-headphones", "dorm-snacks", "dorm-shoe-rack", "dorm-charging-ports"]);
 const HALF_VOXELS = new Set(["starwars-posters", "projects-board", "fblc-banner", "go-mustangs", "fragrances", "volleyball", "basketball", "jellycat-frog", "dorm-light-switch", "dorm-light-switch-on"]);
 export function modelVoxelSize(id: string) {
+  if (id === "dorm-pinboard") return 0.5;
+  if (id === "dorm-desk-notes" || id === "dorm-bedside" || id === "dorm-runner") return 0.25;
   if (id === "chess-table" || id === "capco-stitch" || id === "smiskis") return 0.125;
   if (id === "mini-fridge") return FRIDGE_VOXEL_SIZE;
   if (id === "fan") return FAN_VOXEL_SIZE;
@@ -898,6 +956,10 @@ const MODELS: Record<string, (g: Grid) => void> = {
   "standing-desk": g => standingDesk(g, 0xbc8d60, 0x39393d),
   "standing-desk-roommate": g => standingDesk(g, 0xb88b61, 0x39393d),
   "dorm-headphones": dormHeadphones,
+  "dorm-pinboard": dormPinboard,
+  "dorm-desk-notes": dormDeskNotes,
+  "dorm-bedside": dormBedside,
+  "dorm-runner": dormRunner,
   "dorm-snacks": dormSnacks,
   smiskis,
   "dorm-nightstand": g => {

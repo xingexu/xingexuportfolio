@@ -5,7 +5,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import ts from 'typescript';
-import { OBB } from 'three/addons/math/OBB.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 
@@ -21,9 +20,9 @@ function load(file) {
   new Function('require', 'module', 'exports', js)(req, result, result.exports);
   return result.exports;
 }
-const { CHAPTERS, ALL_ITEMS, CSA_LINEUP_RADIUS, CSA_POSTER_ID, CSA_RADIUS, CSA_RAIN_LINK, CSA_ROOM_INDEX, CSA_SEATING_RADIUS, JOURNEY_ROOMS, JOURNEY_START_INDEX, WESTERN_INDEX, WESTERN_LIGHT_SWITCH_ID } = load('src/lib/journey/data.ts');
+const { CHAPTERS, ALL_ITEMS, JOURNEY_START_INDEX, WESTERN_INDEX, WESTERN_LIGHT_SWITCH_ID } = load('src/lib/journey/data.ts');
 const { buildDormCabinetParts, buildModel, modelFootprint, modelHasGlass, modelVoxelSize, isGlass, MODEL_IDS } = load('src/lib/journey/models.ts');
-const { AVATAR_VOXEL_SIZE, SHIRT_PRINT_VOXEL_SIZE, buildAvatar, avatarHeight } = load('src/lib/journey/avatar.ts');
+const { AVATAR_VOXEL_SIZE, buildAvatar, avatarHeight } = load('src/lib/journey/avatar.ts');
 const W = load('src/lib/journey/world.ts');
 const { bedsidePosition, sampleBedSleep } = load('src/lib/journey/bedSleep.ts');
 const V = load('src/lib/journey/volleyball.ts');
@@ -32,13 +31,12 @@ const { makeRoommateView } = load('src/lib/journey/roommateView.ts');
 const { makeDormLighting } = load('src/lib/journey/dormLighting.ts');
 const { makeDormCabinetView } = load('src/lib/journey/dormCabinetView.ts');
 const { makeWuzuFanView } = load('src/lib/journey/wuzuFanView.ts');
-const { CSA_DEPARTMENTS, CSA_GUESTS, buildCsaGuest, makeCsaParty } = load('src/lib/journey/csaParty.ts');
 const { Grid } = load('src/lib/journey/voxel.ts');
 const { gridGeometry } = load('src/lib/journey/mesh.ts');
-const { Box3, Group, Matrix3, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Raycaster, Vector2, Vector3 } = require('three');
+const { Box3, Group, Mesh, MeshBasicMaterial, Raycaster, Vector3 } = require('three');
 
 test('About starts at the Western dorm entrance as the age-18 avatar', () => {
-  const chapter = JOURNEY_ROOMS[JOURNEY_START_INDEX];
+  const chapter = CHAPTERS[JOURNEY_START_INDEX];
   const entrance = W.spawn(JOURNEY_START_INDEX, 'start');
   assert.equal(chapter.id, 'western');
   assert.equal(chapter.outfit, 'western');
@@ -58,7 +56,7 @@ test('every item is written out, linked properly and has a model', () => {
     assert.ok(MODEL_IDS.includes(item.model), `${item.id} model`);
     for (const link of item.links ?? []) assert.match(link.href, /^(https:\/\/|\/)/, `${item.id} link`);
   }
-  for (const chapter of JOURNEY_ROOMS) for (const p of chapter.decor) assert.ok(MODEL_IDS.includes(p.model), p.model);
+  for (const chapter of CHAPTERS) for (const p of chapter.decor) assert.ok(MODEL_IDS.includes(p.model), p.model);
 });
 
 test('the badminton card uses the requested description verbatim', () => {
@@ -1221,6 +1219,33 @@ test('the upper shelf holds eight mini Smiskis with clear space between poses', 
   }
 });
 
+test('the new dorm decor sits on the wall, furniture and carpet without blocking the aisle', () => {
+  const dorm = CHAPTERS[WESTERN_INDEX], room = W.interior(dorm);
+  const prop = name => dorm.decor.find(entry => entry.model === name);
+  const item = id => dorm.items.find(entry => entry.id === id);
+  const pinboard = prop('dorm-pinboard');
+  assert.equal(W.roomSide(room, pinboard.x, pinboard.z, 4), 'right');
+  assert.equal(pinboard.rot, 3, 'the notes face inside');
+  assert.ok(pinboard.y + modelFootprint(pinboard.model).height < W.WALL_HEIGHT);
+
+  for (const [model, furniture, height] of [
+    ['dorm-desk-notes', 'standing-desk', 18],
+    ['dorm-bedside', 'ohall-nightstand', 10],
+  ]) {
+    const detail = prop(model), surface = item(furniture);
+    const bounds = W.placementBox(detail), support = W.placementBox(surface);
+    assert.equal(detail.y, height);
+    assert.ok(bounds.minX >= support.minX && bounds.maxX <= support.maxX &&
+      bounds.minZ >= support.minZ && bounds.maxZ <= support.maxZ, model + ' has support');
+  }
+
+  const runner = prop('dorm-runner');
+  assert.equal(runner.y ?? 0, 0);
+  assert.equal(modelFootprint(runner.model).height, 0.25);
+  assert.ok(!W.blocked(WESTERN_INDEX, runner.x, runner.z, 3.5 * W.AVATAR_SCALE));
+  assert.ok([pinboard, runner, prop('dorm-desk-notes'), prop('dorm-bedside')].every(detail => detail.solid === false));
+});
+
 test('the Western wardrobes have closed wooden doors over drawers', () => {
   const closet = buildModel('closet'), size = modelFootprint('closet');
   assert.ok(size.maxX - size.minX >= 44 && size.height >= 30);
@@ -1324,7 +1349,7 @@ test('ages grow as you walk forward through a room', () => {
 });
 
 function reachable(index, start, r = 3.5) {
-  const room = W.interior(JOURNEY_ROOMS[index]);
+  const room = W.interior(CHAPTERS[index]);
   const seen = new Set(), queue = [start], cells = [];
   const key = (p) => `${p.x},${p.z}`;
   seen.add(key(start));
@@ -1388,200 +1413,21 @@ test('walking forward leads through the door, and backward returns', () => {
   });
 });
 
-test('the CSA poster is a reachable walk-in portal without changing the six chapters', () => {
-  assert.equal(CHAPTERS.length, 6);
-  assert.equal(JOURNEY_ROOMS[CSA_ROOM_INDEX].id, 'csa-after-hours');
-  const dorm = CHAPTERS[WESTERN_INDEX], radius = 3.5 * W.AVATAR_SCALE;
-  const poster = dorm.items.find(item => item.id === CSA_POSTER_ID);
-  const returnSpot = W.spawn(WESTERN_INDEX, 'portal');
-  assert.equal(returnSpot.z, poster.z);
-  assert.ok(!W.blocked(WESTERN_INDEX, returnSpot.x, returnSpot.z, radius));
-  assert.ok(reachable(WESTERN_INDEX, W.spawn(WESTERN_INDEX, 'forward'), radius)
-    .some(p => p.x === returnSpot.x && p.z === returnSpot.z));
-  assert.ok(W.nearbyItems(WESTERN_INDEX, returnSpot).some(item => item.id === CSA_POSTER_ID));
-  assert.equal(W.step(WESTERN_INDEX, returnSpot, -12, 0, radius).exit, 'party');
-  let approach = returnSpot;
-  for (let i = 0; i < 60 && !approach.exit; i++) approach = W.step(WESTERN_INDEX, approach, -0.19, 0, radius);
-  assert.equal(approach.exit, 'party', 'normal frame-sized movement also enters');
-  assert.equal(W.step(WESTERN_INDEX, returnSpot, 2, 0, radius).exit, null);
-  const otherPoster = dorm.items.find(item => item.id === 'wds');
-  assert.equal(W.step(WESTERN_INDEX, { ...returnSpot, z: otherPoster.z }, -12, 0, radius).exit, null);
-});
-
-test('the circular CSA shell has a return doorway, curved seating, and open aisles', () => {
-  const hall = JOURNEY_ROOMS[CSA_ROOM_INDEX], radius = 3.5 * W.AVATAR_SCALE;
-  const spawn = W.spawn(CSA_ROOM_INDEX, 'portal');
-  const bounds = W.interior(hall);
-  assert.equal(hall.floor, 'auditorium');
-  assert.equal(spawn.yaw, Math.PI);
-  assert.ok(!W.blocked(CSA_ROOM_INDEX, spawn.x, spawn.z, radius));
-  assert.equal(W.step(CSA_ROOM_INDEX, spawn, 0, bounds.maxZ - spawn.z + 2, radius).exit, 'prev');
-  const shell = W.buildRoomShell(CSA_ROOM_INDEX);
-  assert.ok(shell.has(0, 5, -CSA_RADIUS - 1), 'curved wall closes the far end');
-  assert.ok(!shell.has(0, 5, CSA_RADIUS), 'the return doorway is open');
-  assert.ok(!shell.has(82, -1, 82), 'the floor ends at the curve, leaving no square corner');
-  const bench = Math.round(CSA_SEATING_RADIUS / Math.SQRT2);
-  assert.ok(shell.has(bench, 4, bench), 'curved bench is rendered');
-  assert.ok(W.blocked(CSA_ROOM_INDEX, bench, bench, radius), 'bench stops the player');
-  assert.ok(W.blocked(CSA_ROOM_INDEX, 75, 75, radius), 'player cannot enter the empty corner');
-  assert.ok(!W.blocked(CSA_ROOM_INDEX, CSA_SEATING_RADIUS, 0, radius), 'side aisle is clear');
-  assert.deepEqual(W.csaCutawayOpacity({ x: 85, z: 85 }), { left: 1, right: 0, front: 1, back: 0 });
-});
-
-test('all CSA departments occupy a single inward-facing arc with Productions together', () => {
-  const productions = CSA_DEPARTMENTS.find(department => department.name === 'Productions');
-  assert.deepEqual(productions.guests.map(guest => guest.name), [
-    'Kevin Li', 'William Wang', 'Lydia Zheng', 'Zoie Mao', 'Xinge Xu', 'Nuo Zhang', 'Jeffrey Ban',
-  ]);
-  assert.deepEqual(CSA_DEPARTMENTS.map(({ name }) => name), [
-    'Guests', 'Marketing', 'Graphics', 'Finance', 'Presidents', 'Productions', 'Events', 'Member Relations', 'Senior Advisors',
-  ]);
-  assert.equal(CSA_GUESTS.length, 33);
-  assert.equal(new Set(CSA_GUESTS.map(guest => guest.name)).size, CSA_GUESTS.length);
-  for (const [i, guest] of CSA_GUESTS.entries()) {
-    assert.ok(Math.abs(Math.hypot(guest.x, guest.z) - CSA_LINEUP_RADIUS) < 1e-9);
-    assert.ok(Math.abs(guest.x + Math.sin(guest.yaw) * CSA_LINEUP_RADIUS) < 1e-9);
-    assert.ok(Math.abs(guest.z + Math.cos(guest.yaw) * CSA_LINEUP_RADIUS) < 1e-9);
-    if (i) assert.ok(guest.angle > CSA_GUESTS[i - 1].angle);
-  }
-  assert.ok(CSA_GUESTS.at(-1).angle - CSA_GUESTS[0].angle > Math.PI);
-  for (let i = 1; i < CSA_DEPARTMENTS.length; i++) {
-    const last = CSA_DEPARTMENTS[i - 1].guests.at(-1);
-    const first = CSA_DEPARTMENTS[i].guests[0];
-    assert.ok((first.angle - last.angle) * CSA_LINEUP_RADIUS > 12);
-  }
-});
-
-test('rendered CSA guests stand still and can all be approached from the central floor', t => {
-  const material = new MeshBasicMaterial({ vertexColors: true });
-  const party = makeCsaParty(material);
-  t.after(() => { party.dispose(); material.dispose(); });
-  party.group.updateMatrixWorld(true);
-  const bounds = [];
-  const radius = 3.5 * W.AVATAR_SCALE;
-  const origin = W.step(CSA_ROOM_INDEX, W.spawn(CSA_ROOM_INDEX, 'portal'), 0, -88, radius, party.blocks);
-  assert.ok(Math.abs(origin.z) < 1e-8, 'the entry aisle leads straight to the central floor');
-  for (const { name, guests } of CSA_DEPARTMENTS) {
-    for (const guest of guests) {
-      const model = party.group.getObjectByName(name).getObjectByName(guest.name);
-      assert.equal(model.position.y, 0);
-      const box = new Box3().setFromObject(model, true);
-      assert.ok(Math.abs(box.min.y) < 0.15 && box.max.y > 14, guest.name);
-      const pieces = [];
-      model.traverse(object => {
-        if (!(object instanceof Mesh)) return;
-        object.geometry.computeBoundingBox();
-        const local = object.geometry.boundingBox;
-        const center = local.getCenter(new Vector3()).applyMatrix4(object.matrixWorld);
-        const size = local.getSize(new Vector3()).multiplyScalar(model.scale.x / 2);
-        const rotation = new Matrix3().setFromMatrix4(new Matrix4().extractRotation(object.matrixWorld));
-        pieces.push(new OBB(center, size, rotation));
-      });
-      assert.ok(bounds.every(other => pieces.every(piece => !piece.intersectsOBB(other))), `${guest.name} has room to stand`);
-      bounds.push(...pieces);
-
-      const approach = W.step(CSA_ROOM_INDEX, origin, guest.x * 0.88, guest.z * 0.88, radius, party.blocks);
-      const distance = Math.hypot(guest.x - approach.x, guest.z - approach.z);
-      assert.ok(distance > 7 && distance < 11, `${guest.name} is accessible from the center`);
-      const stop = W.step(CSA_ROOM_INDEX, approach, guest.x - approach.x, guest.z - approach.z, radius, party.blocks);
-      assert.ok(Math.hypot(guest.x - stop.x, guest.z - stop.z) >= radius + 3.8 * guest.scale);
-      const before = model.matrixWorld.clone();
-      party.updateLabels(approach);
-      party.group.updateMatrixWorld(true);
-      assert.ok(before.equals(model.matrixWorld), `${guest.name} stays in place`);
-    }
-  }
-});
-
-test('Rain’s avatar and visible name tag link to his website, while other guests block the ray', t => {
-  const document = globalThis.document;
-  globalThis.document = {
-    createElement: () => ({ getContext: () => ({ fillRect() {}, fillText() {} }) }),
-  };
-  t.after(() => { if (document) globalThis.document = document; else delete globalThis.document; });
-  const material = new MeshBasicMaterial({ vertexColors: true });
-  const party = makeCsaParty(material);
-  t.after(() => { party.dispose(); material.dispose(); });
-  const rain = CSA_GUESTS.find(guest => guest.name === 'Rain Li');
-  party.group.updateMatrixWorld(true);
-  const head = party.group.getObjectByName('Rain Li').getObjectByName('Head');
-  const lucas = party.group.getObjectByName('Lucas Xue').getObjectByName('Head');
-  const tag = party.group.getObjectByName('Rain Li name tag');
-  const center = new Box3().setFromObject(head).getCenter(new Vector3());
-  const inFront = new Box3().setFromObject(lucas).getCenter(new Vector3());
-  const camera = new PerspectiveCamera(), ray = new Raycaster();
-  const pick = (from, to) => {
-    camera.position.copy(from);
-    camera.lookAt(to);
-    camera.updateMatrixWorld(true);
-    ray.setFromCamera(new Vector2(), camera);
-    return ray.intersectObjects(party.pickables, false).find(({ object }) => object.visible)?.object;
-  };
-  assert.ok(pick(center.clone().add(new Vector3(0, 0, 12)), center)?.userData.csaRainLink);
-  const behindLucas = inFront.clone().add(inFront.clone().sub(center).normalize().multiplyScalar(12));
-  assert.equal(pick(behindLucas, center), lucas);
-  assert.equal(tag.visible, false);
-  party.updateLabels(rain);
-  const tagPosition = tag.getWorldPosition(new Vector3());
-  assert.equal(pick(tagPosition.clone().add(new Vector3(0, 0, 12)), tagPosition), tag);
-  assert.ok(tag.userData.csaRainLink);
-  assert.ok(party.nearRain(rain));
-  assert.ok(!party.nearRain(W.spawn(CSA_ROOM_INDEX, 'portal')));
-  assert.equal(CSA_RAIN_LINK.href, 'https://wewantdrought.me');
-});
-
-test('the black CSA tee has only a small chest wordmark and larger cat artwork on the back', () => {
-  const { torso, shirtPrint, legL } = buildAvatar(18, 'csa');
-  assert.ok(SHIRT_PRINT_VOXEL_SIZE < AVATAR_VOXEL_SIZE);
-  const front = new Grid();
-  let back = 0;
-  shirtPrint.forEach((x, y, z, color) => {
-    assert.ok(torso.has(Math.floor(x / 4), Math.floor(y / 4), z > 0 ? 3 : -4), 'ink is on the shirt');
-    if (z === 16) front.set(x, y, z, color);
-    else { assert.equal(z, -17); back++; }
-  });
-  const bounds = front.bounds();
-  const glyphStarts = [-1, 3, 7, 11, 15, 21];
-  assert.ok(glyphStarts.every(x => [0, 1, 2].some(dx => front.has(x + dx, bounds.maxY, 16))));
-  assert.equal(bounds.maxY - bounds.minY + 1, 4, 'small lowercase wordmark');
-  assert.ok(bounds.minX >= -1 && bounds.minY > torso.bounds().maxY * 2);
-  assert.ok(back > front.size * 3);
-  legL.forEach((_x, _y, _z, color) => assert.ok(color <= 0x363636));
-});
-
-test('reference-based hairstyles have distinct silhouettes', () => {
-  const guest = name => buildCsaGuest(CSA_GUESTS.find(entry => entry.name === name));
-  const jason = guest('Jason Zhuang'), william = guest('William Wang');
-  assert.ok(william.head.bounds().maxY > jason.head.bounds().maxY, 'William has taller tousled tips');
-  assert.equal(jason.head.get(-10, 4, 2), 0xf8fdff, 'left diamond stud');
-  assert.equal(jason.head.get(9, 4, 2), 0xf8fdff, 'right diamond stud');
-  assert.notEqual(jason.head.get(-8, 5, -4), jason.head.get(-8, 9, -4), 'the fade starts low near the ear');
-  assert.ok(guest('Lydia Zheng').head.bounds().minY < guest('Amelie Hu').head.bounds().minY, 'Lydia has longer straight hair');
-  assert.equal(william.torso.get(2, 21, 3), 0xe1ded7, 'the silver chain is on the chest');
-  const lydia = guest('Lydia Zheng').head.get(0, -14, -8);
-  assert.ok((lydia >> 16) > (lydia >> 8 & 255) && (lydia >> 16) < 125, 'Lydia has brown hair');
-  const { head } = guest('Rain Li');
-  assert.ok(head.has(0, 22, 5), 'fluffy fringe rises above the old crown');
-  assert.ok(head.has(-12, 8, 0) && head.has(11, 8, 0) && head.has(0, 27, 0), 'padded ear cups and arched band');
+test('the CSA poster can be approached but the dorm wall stays solid', () => {
+  const dorm = CHAPTERS[WESTERN_INDEX];
+  const poster = dorm.items.find(item => item.id === 'csa');
+  const room = W.interior(dorm), radius = 3.5 * W.AVATAR_SCALE;
+  const approach = { x: room.minX + 8, z: poster.z };
+  assert.ok(W.nearbyItems(WESTERN_INDEX, approach).some(item => item.id === poster.id));
+  const stop = W.step(WESTERN_INDEX, approach, -20, 0, radius);
+  assert.equal(stop.exit, null);
+  assert.ok(stop.x >= room.minX + radius, 'walking toward the poster stops at the dorm wall');
 });
 
 test('the school laptop has no MacBook lettering on its chassis or object label', () => {
   const school = ALL_ITEMS.find(item => item.id === 'laptop');
   assert.doesNotMatch(school.label, /macbook/i);
   buildModel(school.model).forEach((_x, _y, z) => assert.ok(z < 12, 'no lettering protrudes from the front lip'));
-});
-
-test('Lucas wears black athletic shorts and Daniel has a swept side part, both with the CSA tee', () => {
-  const lucas = CSA_GUESTS.find(guest => guest.name === 'Lucas Xue');
-  const daniel = CSA_GUESTS.find(guest => guest.name === 'Daniel Su');
-  const cropped = buildCsaGuest(lucas), parted = buildCsaGuest(daniel);
-  assert.ok(lucas.scale > daniel.scale);
-  assert.ok(cropped.head.bounds().maxY > parted.head.bounds().maxY, 'Lucas has a textured crop');
-  assert.ok(!parted.head.has(7, 0, 7), 'Daniel has a rounded jaw');
-  const calf = -2 * cropped.hip + 6;
-  assert.equal(cropped.legL.get(-4, calf, 0), lucas.skin);
-  assert.ok(parted.legL.get(-4, calf, 0) < 0x303030, 'Daniel keeps long black pants');
-  assert.deepEqual(cropped.shirtPrint.cells, parted.shirtPrint.cells);
 });
 
 test('the floating arrows mark the walkable aisle from every spawn to its exit', () => {

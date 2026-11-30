@@ -2,21 +2,19 @@
 
 import { useEffect, useRef, type RefObject } from "react";
 import { Box3, Color, DataTexture, GreaterDepth, Group, LinearSRGBColorSpace, Mesh, MeshBasicMaterial, NearestMipmapLinearFilter, PerspectiveCamera, PlaneGeometry, Ray, Raycaster, RepeatWrapping, Scene, Vector2, Vector3, WebGLRenderer, type BufferGeometry, type Object3D } from "three";
-import { CHAPTERS, CSA_RAIN_LINK, CSA_ROOM_INDEX, JOURNEY_ROOMS, JOURNEY_START_INDEX, WESTERN_BED_ID, WESTERN_CABINET_ID, WESTERN_INDEX, WESTERN_LIGHT_SWITCH_ID, chapterAccent, type Placement, type Outfit } from "@/lib/journey/data";
+import { CHAPTERS, JOURNEY_START_INDEX, WESTERN_BED_ID, WESTERN_CABINET_ID, WESTERN_INDEX, WESTERN_LIGHT_SWITCH_ID, chapterAccent, type Placement, type Outfit } from "@/lib/journey/data";
 import { BED_SLEEP_DURATION, bedsidePosition, sampleBedSleep } from "@/lib/journey/bedSleep";
-import { makeCsaParty } from "@/lib/journey/csaParty";
 import { makeDormLighting } from "@/lib/journey/dormLighting";
 import { makeDormCabinetView } from "@/lib/journey/dormCabinetView";
 import { buildModel, GLASS_OPACITY, isGlass, modelFootprint, modelHasGlass, modelVoxelSize } from "@/lib/journey/models";
-import { AVATAR_VOXEL_SIZE, SHIRT_PRINT_VOXEL_SIZE, buildAvatar, type AvatarParts } from "@/lib/journey/avatar";
+import { AVATAR_VOXEL_SIZE, buildAvatar, type AvatarParts } from "@/lib/journey/avatar";
 import { gridGeometry } from "@/lib/journey/mesh";
 import { advanceRoommate, overlapsOnMove, planRoommatePush, roommateCenter, roommateGap, sampleRoommate, stepRoommatePush, PUSH_GESTURE_TIME, ROOMMATE_RADIUS } from "@/lib/journey/roommate";
 import { makeRoommateView } from "@/lib/journey/roommateView";
-import { ageAt, blocked, buildBallField, buildCutawayShell, buildDoorLeaf, buildDormEntryDoor, buildGrassTile, buildJourneyArrow, bumpProp, cameraLookAhead, cameraOffsets, csaCutawayOpacity, cutawayOpacity, doorwayOpening, foregroundPropOpacity, interior, journeyArrows, jumpHeight, nearbyItems, placementBox, renderPixelSize, roomSide, settleBump, spawn, step, walkSpeed, AVATAR_SCALE, DOOR_HALF, DOOR_VOXEL_SIZE, GRASS_TILE_SIZE, JUMP_DURATION, JUMP_HEIGHT, type BumpProp, type RoomArrival, type RoomSide, type Vec } from "@/lib/journey/world";
+import { ageAt, blocked, buildBallField, buildCutawayShell, buildDoorLeaf, buildDormEntryDoor, buildGrassTile, buildJourneyArrow, bumpProp, cameraLookAhead, cameraOffsets, cutawayOpacity, doorwayOpening, foregroundPropOpacity, interior, journeyArrows, jumpHeight, nearbyItems, placementBox, renderPixelSize, roomSide, settleBump, spawn, step, walkSpeed, AVATAR_SCALE, DOOR_HALF, DOOR_VOXEL_SIZE, GRASS_TILE_SIZE, JUMP_DURATION, JUMP_HEIGHT, type BumpProp, type RoomArrival, type RoomSide, type Vec } from "@/lib/journey/world";
 import { advanceVolley, kickBall, makeBall, pushBallFromMovingBlock, startVolley, stepBall, volleyAction, volleyPose, type Ball, type BallAction, type BallField, type BallKind, type VolleySequence } from "@/lib/journey/volleyball";
 import { Grid, hash3 } from "@/lib/journey/voxel";
 import { makeWuzuFanView } from "@/lib/journey/wuzuFanView";
-import CsaRoster from "./CsaRoster";
 
 export type JourneyControls = {
   setStick: (x: number, y: number) => void;
@@ -27,19 +25,19 @@ export type JourneyControls = {
   jump: () => void;
   volley: () => void;
   goTo: (index: number) => void;
-  visitCsa: () => void;
-  leaveCsa: () => void;
   skip: () => void;
   focus: () => void;
   toggleCamera: (mode: keyof CameraMode) => void;
 };
 export type CameraMode = { front: boolean; tilt: boolean };
-export type JourneyStatus = { chapter: number; age: number; nearby: string[]; volley?: BallAction; bedAction?: "Sleep" | "Wake up"; canPush?: boolean; rainNearby?: boolean; dormLampsOn?: boolean; cabinetOpen?: boolean };
-export type TransitionInfo = { to: number; direction: "forward" | "back" | "jump" | "portal" };
+export type JourneyStatus = { chapter: number; age: number; nearby: string[]; volley?: BallAction; bedAction?: "Sleep" | "Wake up"; canPush?: boolean; dormLampsOn?: boolean; cabinetOpen?: boolean };
+export type TransitionInfo = { to: number; direction: "forward" | "back" | "jump" };
 type Props = {
   controls: RefObject<JourneyControls | null>;
   blocked: boolean;
+  entering: boolean;
   visited: ReadonlySet<string>;
+  onReady: (mode: "scene" | "fallback") => void;
   onStatus: (status: JourneyStatus) => void;
   onOpen: (id: string) => void;
   onTransition: (info: TransitionInfo | null) => void;
@@ -52,13 +50,13 @@ const KEYS: Record<string, "up" | "down" | "left" | "right"> = {
   w: "up", arrowup: "up", s: "down", arrowdown: "down", a: "left", arrowleft: "left", d: "right", arrowright: "right",
 };
 const COVER = 0.6, HOLD = 1.9, REVEAL = 0.6, TURN_SPEED = 2.8;
-const westernBed = JOURNEY_ROOMS[WESTERN_INDEX].items.find(item => item.id === WESTERN_BED_ID);
-const westernBounds = interior(JOURNEY_ROOMS[WESTERN_INDEX]);
+const westernBed = CHAPTERS[WESTERN_INDEX].items.find(item => item.id === WESTERN_BED_ID);
+const westernBounds = interior(CHAPTERS[WESTERN_INDEX]);
 const canRichardStep = ({ x, z }: Vec) => x >= westernBounds.minX + ROOMMATE_RADIUS && x <= westernBounds.maxX - ROOMMATE_RADIUS &&
   z >= westernBounds.minZ + ROOMMATE_RADIUS && z <= westernBounds.maxZ - ROOMMATE_RADIUS && !blocked(WESTERN_INDEX, x, z, ROOMMATE_RADIUS);
 const smooth = (t: number) => { const c = Math.max(0, Math.min(1, t)); return c * c * (3 - 2 * c); };
 const transitionArrival = (direction: TransitionInfo["direction"]): RoomArrival =>
-  direction === "back" || direction === "portal" ? direction : "forward";
+  direction === "back" ? "back" : "forward";
 
 /** The whole voxel world, rendered with a uniform screen pixel pitch. */
 export default function JourneyWorld(props: Props) {
@@ -78,7 +76,7 @@ export default function JourneyWorld(props: Props) {
       renderer = new WebGLRenderer({ canvas: view, antialias: false, powerPreference: "high-performance" });
     } catch {
       region.dataset.failed = "true";
-      window.dispatchEvent(new Event("about-room-ready"));
+      live.current.onReady("fallback");
       return;
     }
     renderer.outputColorSpace = LinearSRGBColorSpace;
@@ -133,7 +131,7 @@ export default function JourneyWorld(props: Props) {
     type DoorView = { x: number; z: number; side: "front" | "back"; leaves: [Mesh, Mesh?]; open: number };
     type WallView = { group: Group; material: MeshBasicMaterial };
     type RoommateView = ReturnType<typeof makeRoommateView> & { prop: PropView; fridge: PropView; push: ReturnType<typeof planRoommatePush> };
-    type RoomView = { group: Group; items: Map<string, ItemView>; props: PropView[]; reactive: ReactiveView[]; balls: BallView[]; itemPositions: Map<string, Ball | Vector3>; field?: BallField; doors: DoorView[]; route: Mesh[]; pickables: Object3D[]; walls: Record<RoomSide, WallView>; roommate?: RoommateView; party?: ReturnType<typeof makeCsaParty>; dormLighting?: ReturnType<typeof makeDormLighting>; cabinet?: ReturnType<typeof makeDormCabinetView> & { prop: PropView }; fans: ReturnType<typeof makeWuzuFanView>[] };
+    type RoomView = { group: Group; items: Map<string, ItemView>; props: PropView[]; reactive: ReactiveView[]; balls: BallView[]; itemPositions: Map<string, Ball | Vector3>; field?: BallField; doors: DoorView[]; route: Mesh[]; pickables: Object3D[]; walls: Record<RoomSide, WallView>; roommate?: RoommateView; dormLighting?: ReturnType<typeof makeDormLighting>; cabinet?: ReturnType<typeof makeDormCabinetView> & { prop: PropView }; fans: ReturnType<typeof makeWuzuFanView>[] };
     const rooms = new Map<number, RoomView>();
     function setOpacity(material: MeshBasicMaterial, opacity: number) {
       material.opacity = opacity;
@@ -148,8 +146,7 @@ export default function JourneyWorld(props: Props) {
     function room(index: number): RoomView {
       const cached = rooms.get(index);
       if (cached) return cached;
-      const chapter = JOURNEY_ROOMS[index], group = new Group(), items = new Map<string, ItemView>(), pickables: Object3D[] = [];
-      const isParty = index === CSA_ROOM_INDEX;
+      const chapter = CHAPTERS[index], group = new Group(), items = new Map<string, ItemView>(), pickables: Object3D[] = [];
       const dormLighting = index === WESTERN_INDEX ? makeDormLighting(modelGeometry) : undefined;
       const wall = (): WallView => ({ group: new Group(), material: baseMaterial.clone() });
       const walls = { left: wall(), right: wall(), front: wall(), back: wall() };
@@ -158,9 +155,7 @@ export default function JourneyWorld(props: Props) {
         if (!grid.size) return;
         const geometry = gridGeometry(grid);
         owned.push(geometry);
-        const mesh = new Mesh(geometry, material);
-        target.add(mesh);
-        if (isParty) pickables.push(mesh);
+        target.add(new Mesh(geometry, material));
       };
       addShell(group, shell.fixed);
       for (const side of Object.keys(walls) as RoomSide[]) {
@@ -169,7 +164,7 @@ export default function JourneyWorld(props: Props) {
       }
       const leafGeometry = gridGeometry(buildDoorLeaf(chapter), [0, 0, 0], 0.02, DOOR_VOXEL_SIZE);
       owned.push(leafGeometry);
-      const sides: DoorView["side"][] = isParty ? ["back"] : chapter.outdoor ? ["front"] : ["front", "back"];
+      const sides: DoorView["side"][] = chapter.outdoor ? ["front"] : ["front", "back"];
       const doors = sides.map((side): DoorView => {
         const x = side === "back" ? chapter.entryX ?? 0 : 0;
         const z = side === "front" ? bounds.minZ - 0.5 : bounds.maxZ + 0.5;
@@ -187,7 +182,6 @@ export default function JourneyWorld(props: Props) {
         right.position.set(x + DOOR_HALF, 0, z);
         right.scale.x = -1;
         walls[side].group.add(left, right);
-        if (isParty) pickables.push(left, right);
         return { x, z, side, leaves: [left, right], open: 0 };
       });
       const wallFor = (p: Placement) =>
@@ -276,20 +270,13 @@ export default function JourneyWorld(props: Props) {
         group.add(arrow);
         return arrow;
       });
-      if (!isParty) {
-        const exitArrow = new Mesh(arrowGeometry, arrowMaterial);
-        exitArrow.rotation.set(Math.PI / 2, Math.PI, 0);
-        exitArrow.position.set(0, 24, bounds.minZ + 3);
-        exitArrow.scale.setScalar(1.15);
-        group.add(exitArrow);
-        route.push(exitArrow);
-      }
-      const party = isParty ? makeCsaParty(baseMaterial) : undefined;
-      if (party) {
-        group.add(party.group);
-        pickables.push(...party.pickables);
-      }
-      const view = { group, items, props, reactive, balls, itemPositions, field, doors, route, pickables, walls, roommate, party, dormLighting, cabinet, fans };
+      const exitArrow = new Mesh(arrowGeometry, arrowMaterial);
+      exitArrow.rotation.set(Math.PI / 2, Math.PI, 0);
+      exitArrow.position.set(0, 24, bounds.minZ + 3);
+      exitArrow.scale.setScalar(1.15);
+      group.add(exitArrow);
+      route.push(exitArrow);
+      const view = { group, items, props, reactive, balls, itemPositions, field, doors, route, pickables, walls, roommate, dormLighting, cabinet, fans };
       rooms.set(index, view);
       return view;
     }
@@ -324,7 +311,6 @@ export default function JourneyWorld(props: Props) {
       const mesh = (grid: Grid, size = AVATAR_VOXEL_SIZE) => { const g = gridGeometry(grid, [0, 0, 0], 0.02, size); avatarGeometries.push(g); return new Mesh(g, baseMaterial); };
       const torsoTop = next.shoulder + 1;
       const torso = mesh(next.torso); torso.position.y = next.hip; body.add(torso);
-      if (next.shirtPrint) torso.add(mesh(next.shirtPrint, SHIRT_PRINT_VOXEL_SIZE));
       limbs.legL.add(mesh(next.legL)); limbs.legL.position.set(0, next.hip, 0);
       limbs.legR.add(mesh(next.legR)); limbs.legR.position.set(0, next.hip, 0);
       for (const [limb, elbow, grid, side] of [[limbs.armL, elbowL, next.armL, -1], [limbs.armR, elbowR, next.armR, 1]] as const) {
@@ -349,7 +335,7 @@ export default function JourneyWorld(props: Props) {
 
     // State
     let chapter = JOURNEY_START_INDEX, transition: (TransitionInfo & { t: number; switched: boolean }) | null = null;
-    const player = { ...spawn(chapter, "start"), vx: 0, vz: 0, spin: 0, phase: 0, age: JOURNEY_ROOMS[chapter].ageFrom };
+    const player = { ...spawn(chapter, "start"), vx: 0, vz: 0, spin: 0, phase: 0, age: CHAPTERS[chapter].ageFrom };
     const held = new Set<string>();
     const stick = { x: 0, y: 0 }, gesture = { x: 0, y: 0 };
     let nearby: string | null = null, hovered: string | null = null, lastStatus = "", moved = false, disposed = false, readySent = false;
@@ -369,9 +355,9 @@ export default function JourneyWorld(props: Props) {
       chapter = index;
       const next = room(index);
       scene.add(next.group);
-      const current = JOURNEY_ROOMS[index];
+      const current = CHAPTERS[index];
       scene.background = new Color(current.background);
-      grass.visible = !current.outdoor && index !== CSA_ROOM_INDEX;
+      grass.visible = !current.outdoor;
       grass.material.color.setHex(index === WESTERN_INDEX ? 0x77889c : 0xffffff, LinearSRGBColorSpace);
       const at = spawn(index, from);
       player.x = at.x; player.z = at.z; player.yaw = at.yaw; player.vx = 0; player.vz = 0; player.spin = 0;
@@ -388,14 +374,9 @@ export default function JourneyWorld(props: Props) {
     function cameraGoal(pos: Vector3, look: Vector3, x: number, y: number, z: number, yaw: number) {
       const height = (parts?.height ?? 20) * AVATAR_SCALE;
       const view = cameraOffsets(height, camera.aspect, frontBlend, tiltBlend);
-      if (chapter === CSA_ROOM_INDEX) {
-        const overview = (1 - frontBlend) * (1 - tiltBlend);
-        view.distance += 12 * overview;
-        view.lead += 24 * overview;
-      }
       const fx = Math.sin(yaw + view.orbit), fz = Math.cos(yaw + view.orbit);
       pos.set(x - fx * view.distance, y + view.rise, z - fz * view.distance);
-      const current = JOURNEY_ROOMS[chapter];
+      const current = CHAPTERS[chapter];
       const lead = current.outdoor ? view.lead : cameraLookAhead(interior(current), { x, z }, { x: fx, z: fz }, view.lead);
       look.set(x + fx * lead, y + view.lookHeight, z + fz * lead);
     }
@@ -408,23 +389,13 @@ export default function JourneyWorld(props: Props) {
       camera.lookAt(camLook);
     }
 
-    function updatePickFade(object: Object3D, opacity: number) {
-      const faded = opacity < 0.5;
-      if (faded !== !!object.userData.faded) {
-        object.userData.faded = faded;
-        pointerDirty = true;
-      }
-    }
-
     function updateCutaway() {
-      const current = JOURNEY_ROOMS[chapter];
-      const isParty = chapter === CSA_ROOM_INDEX;
-      const opacity = isParty ? csaCutawayOpacity(camera.position) : cutawayOpacity(interior(current), camera.position);
+      const current = CHAPTERS[chapter];
+      const opacity = cutawayOpacity(interior(current), camera.position);
       const walls = room(chapter).walls;
       for (const side of Object.keys(walls) as RoomSide[]) {
         walls[side].group.visible = opacity[side] > 0;
         setOpacity(walls[side].material, opacity[side]);
-        if (isParty) updatePickFade(walls[side].group, opacity[side]);
       }
     }
 
@@ -533,7 +504,11 @@ export default function JourneyWorld(props: Props) {
         setOpacity(material, opacity);
         holder.visible = opacity > 0;
         if (glass) glass.opacity = GLASS_OPACITY * opacity;
-        updatePickFade(holder, opacity);
+        const faded = opacity < 0.5;
+        if (faded !== !!holder.userData.faded) {
+          holder.userData.faded = faded;
+          pointerDirty = true;
+        }
       }
     }
 
@@ -583,7 +558,7 @@ export default function JourneyWorld(props: Props) {
     }
 
     function startTransition(to: number, direction: TransitionInfo["direction"]) {
-      if (transition || to < 0 || to >= JOURNEY_ROOMS.length) return;
+      if (transition || to < 0 || to >= CHAPTERS.length) return;
       clearInput();
       transition = { to, direction, t: motion.matches ? COVER : 0, switched: false };
       live.current.onTransition({ to, direction });
@@ -604,7 +579,6 @@ export default function JourneyWorld(props: Props) {
         face(Math.atan2(landing.x - player.x, landing.z - player.z));
         clearInput();
       } else if (nearby) activateItem(nearby);
-      else if (room(chapter).party?.nearRain(player)) openRainLink();
     }
 
     function face(yaw: number) {
@@ -653,8 +627,6 @@ export default function JourneyWorld(props: Props) {
       else live.current.onOpen(id);
     }
 
-    function openRainLink() { window.open(CSA_RAIN_LINK.href, "_blank", "noopener,noreferrer"); }
-
     function jump() {
       if (transition || live.current.blocked || volley || sleep || pushGesture || jumpElapsed !== null) return;
       jumpElapsed = 0;
@@ -671,8 +643,6 @@ export default function JourneyWorld(props: Props) {
       jump,
       volley: playVolley,
       goTo: index => { if (index < CHAPTERS.length && index !== chapter) startTransition(index, "jump"); },
-      visitCsa: () => { if (chapter !== CSA_ROOM_INDEX) startTransition(CSA_ROOM_INDEX, "portal"); },
-      leaveCsa: () => { if (chapter === CSA_ROOM_INDEX) startTransition(WESTERN_INDEX, "portal"); },
       skip: finishTransition,
       focus: () => region.focus({ preventScroll: true }),
       toggleCamera: mode => {
@@ -764,8 +734,7 @@ export default function JourneyWorld(props: Props) {
       if (wasTap && !transition && !live.current.blocked) {
         setPointer(event);
         const hit = pick();
-        if (hit?.userData.csaRainLink) openRainLink();
-        else if (hit?.userData.itemId) activateItem(hit.userData.itemId);
+        if (hit?.userData.itemId) activateItem(hit.userData.itemId);
       }
     }
     function onPointerLeave() { pointerInside = false; hovered = null; tooltip.hidden = true; region.style.cursor = ""; }
@@ -791,7 +760,7 @@ export default function JourneyWorld(props: Props) {
       previous = now;
       if (document.hidden) return;
       time += dt;
-      const current = JOURNEY_ROOMS[chapter];
+      const current = CHAPTERS[chapter];
       const blockedNow = live.current.blocked;
       let jumpLift = 0;
 
@@ -820,8 +789,8 @@ export default function JourneyWorld(props: Props) {
       if (Math.abs(turn) > 0.05 && Math.abs(move) <= 0.05) player.phase += dt * 6;
       if (Math.hypot(player.vx, player.vz) > 0.02) {
         const radius = (height >= 29 ? 3.5 : 3) * AVATAR_SCALE;
-        const { roommate: npc, party, cabinet } = room(chapter);
-        const collider = npc ? (from: Vec, to: Vec, r: number) => npc.blocks(from, to, r, npc.pose) || !!cabinet?.blocksMove(from, to, r) : party?.blocks;
+        const { roommate: npc, cabinet } = room(chapter);
+        const collider = npc || cabinet ? (from: Vec, to: Vec, r: number) => !!npc?.blocks(from, to, r, npc.pose) || !!cabinet?.blocksMove(from, to, r) : undefined;
         const result = step(chapter, player, player.vx * dt, player.vz * dt, radius, collider);
         const movement = { x: result.x - player.x, z: result.z - player.z };
         player.x = result.x; player.z = result.z;
@@ -830,13 +799,11 @@ export default function JourneyWorld(props: Props) {
           if (jumpElapsed === null && volley?.ball !== ball && kickBall(ball.state, player, movement, radius, dt)) kickPose = 0.28;
         }
         player.phase += Math.hypot(movement.x, movement.z) * 0.45;
-        if (result.exit === "party") startTransition(CSA_ROOM_INDEX, "portal");
-        else if (result.exit === "next") {
+        if (result.exit === "next") {
           if (chapter < CHAPTERS.length - 1) startTransition(chapter + 1, "forward");
           else { player.z = interior(current).minZ + 5; player.vx = 0; player.vz = 0; held.clear(); live.current.onFinale(); }
         } else if (result.exit === "prev") {
-          if (chapter === CSA_ROOM_INDEX) startTransition(WESTERN_INDEX, "portal");
-          else startTransition(chapter - 1, "back");
+          startTransition(chapter - 1, "back");
         }
         const age = ageAt(current, player.z);
         if (age !== player.age) { player.age = age; setAvatar(age, current.outfit); }
@@ -877,7 +844,6 @@ export default function JourneyWorld(props: Props) {
       }
 
       const activeRoom = room(chapter);
-      activeRoom.party?.updateLabels(player);
       for (const fan of activeRoom.fans) fan.update(time, motion.matches);
       if (!transition && !blockedNow) {
         const { roommate: npc, cabinet } = activeRoom;
@@ -982,7 +948,7 @@ export default function JourneyWorld(props: Props) {
         pointerDirty = false;
         const hit = pick();
         hovered = hit?.userData.itemId ?? null;
-        const label = hit?.userData.csaRainLink ? CSA_RAIN_LINK.label : current.items.find(i => i.id === hovered)?.label;
+        const label = current.items.find(i => i.id === hovered)?.label;
         region.style.cursor = label ? "pointer" : "";
         tooltip.hidden = !label;
         if (label) tooltip.textContent = label;
@@ -1002,13 +968,12 @@ export default function JourneyWorld(props: Props) {
         item.marker.rotation.y = motion.matches ? 0.6 : time * 1.6;
         item.marker.scale.setScalar(0.65);
       }
-      const rainNearby = activeRoom.party?.nearRain(player);
       const dormLampsOn = activeRoom.dormLighting?.enabled;
       const bedAction = transition ? undefined : sleep ? "Wake up" : canSleep() ? "Sleep" : undefined;
       const canPush = !transition && !blockedNow && !!getPush(npc);
       const cabinetOpen = activeRoom.cabinet?.open;
-      const status = `${chapter}|${player.age}|${nearList.join(",")}|${action ?? ""}|${bedAction ?? ""}|${canPush}|${rainNearby ?? ""}|${dormLampsOn ?? ""}|${cabinetOpen ?? ""}`;
-      if (status !== lastStatus) { lastStatus = status; live.current.onStatus({ chapter, age: player.age, nearby: nearList, volley: action, bedAction, canPush, rainNearby, dormLampsOn, cabinetOpen }); }
+      const status = `${chapter}|${player.age}|${nearList.join(",")}|${action ?? ""}|${bedAction ?? ""}|${canPush}|${dormLampsOn ?? ""}|${cabinetOpen ?? ""}`;
+      if (status !== lastStatus) { lastStatus = status; live.current.onStatus({ chapter, age: player.age, nearby: nearList, volley: action, bedAction, canPush, dormLampsOn, cabinetOpen }); }
 
       renderer.render(scene, camera);
       // Show the avatar through foreground props without drawing it solidly in front of them.
@@ -1018,7 +983,11 @@ export default function JourneyWorld(props: Props) {
       avatarScene.overrideMaterial = null;
       renderer.render(avatarScene, camera);
       renderer.autoClear = true;
-      if (!readySent) { readySent = true; region.dataset.ready = "true"; window.dispatchEvent(new Event("about-room-ready")); }
+      if (!readySent) {
+        readySent = true;
+        region.dataset.ready = "true";
+        live.current.onReady("scene");
+      }
     }
     frame = requestAnimationFrame(tick);
 
@@ -1041,7 +1010,6 @@ export default function JourneyWorld(props: Props) {
         r.props.forEach(p => { p.material.dispose(); p.glass?.dispose(); });
         r.items.forEach(i => i.markerMaterial.dispose());
         Object.values(r.walls).forEach(wall => wall.material.dispose());
-        r.party?.dispose();
         r.dormLighting?.dispose();
         r.fans.forEach(fan => fan.dispose());
       });
@@ -1058,7 +1026,7 @@ export default function JourneyWorld(props: Props) {
   }, []);
 
   return (
-    <div ref={stageRef} className="journey-stage" tabIndex={0} role="application" aria-roledescription="3D world"
+    <div ref={stageRef} className="journey-stage" tabIndex={0} inert={props.entering} role="application" aria-roledescription="3D world"
       aria-label="Xinge’s life, from age 7 to 18" aria-describedby="journey-help">
       <canvas ref={canvasRef} className="journey-canvas" aria-hidden="true" />
       <canvas ref={coverRef} className="journey-cover" aria-hidden="true" />
@@ -1075,12 +1043,6 @@ export default function JourneyWorld(props: Props) {
             ))}</ul>
           </section>
         ))}
-        <section>
-          <h2>CSA After Hours</h2>
-          <p>{JOURNEY_ROOMS[CSA_ROOM_INDEX].intro}</p>
-          <CsaRoster />
-          <a href={CSA_RAIN_LINK.href} target="_blank" rel="noopener noreferrer">{CSA_RAIN_LINK.label} ↗</a>
-        </section>
       </div>
     </div>
   );

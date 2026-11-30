@@ -20,6 +20,122 @@
 .journey-fallback li { margin-bottom: 6px; }
 .journey-fallback a { color: #f2d24b; }
 .journey-tip { position: absolute; left: 0; top: 0; pointer-events: none; padding: 5px 8px; background: #0d0d10f2; border: 1px solid #6b6b6b; box-shadow: 2px 2px 0 #000; font-size: 11px; color: #f2f2f2; white-space: nowrap; z-index: 2; }
+.journey-entrance {
+  position: absolute;
+  z-index: 6;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background:
+    linear-gradient(180deg, transparent 69%, #372a3e 69% 70%, #1b1727 70%),
+    radial-gradient(ellipse at 50% 49%, #4b3855 0, transparent 62%),
+    repeating-linear-gradient(90deg, #282235 0 54px, #251f31 54px 56px);
+}
+.journey-entrance-art {
+  --door-width: clamp(94px, min(31vw, 24dvh), 156px);
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  transform-origin: 50% 63%;
+}
+.journey-entrance-art::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: calc(100% - 4px);
+  left: -42%;
+  right: -42%;
+  height: 35%;
+  background: linear-gradient(#f8b582a3, #f8b58200);
+  clip-path: polygon(25% 0, 75% 0, 75% 20%, 81% 20%, 81% 42%, 89% 42%, 89% 66%, 100% 66%, 100% 100%, 0 100%, 0 66%, 11% 66%, 11% 42%, 19% 42%, 19% 20%, 25% 20%);
+  opacity: 0;
+}
+.journey-entrance-plaque {
+  padding: 7px 9px;
+  border: 2px solid #c9a37d;
+  box-shadow: 3px 3px #1e1725;
+  background: #352637;
+  color: #fff0ce;
+  font: 11px/1.2 var(--font-pixel), monospace;
+  white-space: nowrap;
+}
+.journey-entrance-frame {
+  position: relative;
+  width: var(--door-width);
+  aspect-ratio: 11 / 16;
+  perspective: 420px;
+  border: 6px solid #73516a;
+  border-bottom-color: #a67962;
+  box-shadow: -4px 0 #332338, 4px 0 #38273b, 0 -4px #a77a89, 0 5px #161320;
+  background: linear-gradient(180deg, #fff1ce, #f4bb90 72%, #b57771);
+}
+.journey-entrance-door {
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+  box-shadow: inset 4px 0 #d09c72, inset -4px 0 #835039, inset 0 -4px #694037;
+  background: repeating-linear-gradient(90deg, #9b6449 0 6px, #ac7653 6px 10px, #a56d4e 10px 15px);
+}
+.journey-entrance-door::before, .journey-entrance-door::after {
+  content: "";
+  position: absolute;
+  left: 13%;
+  right: 13%;
+  border: 3px solid #724636;
+  box-shadow: inset 3px 3px #976040, inset -3px -3px #d29b70;
+  background: #b27b55;
+}
+.journey-entrance-door::before { top: 11%; height: 34%; }
+.journey-entrance-door::after { bottom: 11%; height: 33%; }
+.journey-entrance-handle {
+  position: absolute;
+  z-index: 1;
+  right: 9%;
+  top: 47%;
+  width: 9px;
+  height: 16px;
+  color: #eecb88;
+  background: #56414a;
+  box-shadow: inset 2px 2px #98736a;
+}
+.journey-entrance-handle::after {
+  content: "";
+  position: absolute;
+  right: 3px;
+  top: 5px;
+  width: 13px;
+  height: 4px;
+  background: currentColor;
+  box-shadow: 0 2px #9a6954;
+}
+.journey-entrance-status {
+  position: absolute;
+  bottom: max(17%, 76px);
+  color: #f3dee9;
+  font: 12px/1.25 var(--font-mono), monospace;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .journey-entrance-status span { animation: dorm-entry-wait 1.05s steps(2, end) infinite alternate; }
+  .journey-entrance[data-opening] { animation: dorm-entry-reveal 760ms steps(8, end) both; }
+  .journey-entrance[data-opening] .journey-entrance-door { animation: dorm-entry-open 340ms steps(7, end) both; }
+  .journey-entrance[data-opening] .journey-entrance-art { animation: dorm-entry-advance 540ms 190ms steps(11, end) both; }
+  .journey-entrance[data-opening] .journey-entrance-art::after { animation: dorm-entry-light 420ms 80ms steps(7, end) both; }
+  .journey-entrance[data-opening] .journey-entrance-status { opacity: 0; }
+}
+@keyframes dorm-entry-wait { to { opacity: .35; } }
+@keyframes dorm-entry-open { to { transform: rotateY(-112deg); } }
+@keyframes dorm-entry-advance {
+  from { transform: scale(1); }
+  to { transform: scale(5.2); }
+}
+@keyframes dorm-entry-light { to { opacity: .9; } }
+@keyframes dorm-entry-reveal {
+  0%, 43% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.journey-page:has(.journey-nojs) .journey-entrance { display: none; }
 .journey-welcome {
   position: absolute;
   z-index: 3;
@@ -81,10 +197,6 @@
 .journey-page[data-chapter="western"] .journey-tip { font-size: 10px; }
 .journey-page[data-chapter="western"] .journey-prompt { font-size: 12px; }
 .journey-volley { flex: none; color: #e4f9ff; background: #173744; border-color: #91e2f5; }
-.journey-csa-roster { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; margin: 20px 0; }
-.journey-csa-roster section { padding: 10px 12px; border: 1px solid #55445b; background: #261c2e; color: #fff0e7; }
-.journey-csa-roster h3 { margin: 0 0 7px; color: #ffbfaa; font: 600 12px var(--font-mono), monospace; }
-.journey-csa-roster ul { display: grid; gap: 4px; padding: 0; list-style: none; font-size: 13px; }
 .journey-skip, .journey-back, .journey-jump { position: absolute; right: max(20px, env(safe-area-inset-right)); min-height: 44px; display: inline-flex; align-items: center; gap: 8px; padding-inline: 12px; border: 1px solid #767679; background: #0b0b0ef0; color: #eee; font-size: 12px; text-decoration: none; cursor: pointer; box-shadow: 3px 3px #000; }
 .journey-skip { z-index: 5; top: max(18px, env(safe-area-inset-top)); }
 .journey-back { z-index: 7; bottom: max(20px, env(safe-area-inset-bottom)); }
@@ -123,9 +235,6 @@
 .journey-item-nav button, .journey-finale-actions button { background: none; border: 1px solid #3a3a3a; color: #ddd; padding: 8px 12px; font-size: 11px; cursor: pointer; }
 .journey-item-nav button:hover, .journey-finale-actions button:hover { border-color: #aaa; }
 .journey-continue { display: block; margin: 22px 0 0 auto; background: #f2d24b; color: #111; border: none; padding: 10px 16px; font-size: 12px; cursor: pointer; box-shadow: 3px 3px 0 #000; }
-.journey-csa-action { color: #ffe8de; background: #302137; border: 1px solid #ff9b79; }
-a.journey-csa-action { text-decoration: none; }
-.journey-csa-action:hover, .journey-csa-action:focus-visible { color: #fff; background: #583248; }
 .journey-finale-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
 .journey-index { list-style: none; display: flex; flex-direction: column; }
 .journey-index > li { padding: 16px 0; border-top: 1px solid #2c2c2c; }

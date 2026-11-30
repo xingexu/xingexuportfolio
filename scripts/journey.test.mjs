@@ -35,7 +35,7 @@ const { makeWuzuFanView } = load('src/lib/journey/wuzuFanView.ts');
 const { CSA_DEPARTMENTS, CSA_GUESTS, buildCsaGuest, makeCsaParty } = load('src/lib/journey/csaParty.ts');
 const { Grid } = load('src/lib/journey/voxel.ts');
 const { gridGeometry } = load('src/lib/journey/mesh.ts');
-const { Box3, Group, Matrix3, Matrix4, Mesh, MeshBasicMaterial, Raycaster, Vector3 } = require('three');
+const { Box3, Group, Matrix3, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Raycaster, Vector2, Vector3 } = require('three');
 
 test('About starts at the Western dorm entrance as the age-18 avatar', () => {
   const chapter = JOURNEY_ROOMS[JOURNEY_START_INDEX];
@@ -1493,16 +1493,38 @@ test('rendered CSA guests stand still and can all be approached from the central
   }
 });
 
-test('Rain’s website stays linked from his stationary avatar', t => {
+test('Rain’s avatar and visible name tag link to his website, while other guests block the ray', t => {
+  const document = globalThis.document;
+  globalThis.document = {
+    createElement: () => ({ getContext: () => ({ fillRect() {}, fillText() {} }) }),
+  };
+  t.after(() => { if (document) globalThis.document = document; else delete globalThis.document; });
   const material = new MeshBasicMaterial({ vertexColors: true });
   const party = makeCsaParty(material);
   t.after(() => { party.dispose(); material.dispose(); });
   const rain = CSA_GUESTS.find(guest => guest.name === 'Rain Li');
   party.group.updateMatrixWorld(true);
   const head = party.group.getObjectByName('Rain Li').getObjectByName('Head');
+  const lucas = party.group.getObjectByName('Lucas Xue').getObjectByName('Head');
+  const tag = party.group.getObjectByName('Rain Li name tag');
   const center = new Box3().setFromObject(head).getCenter(new Vector3());
-  const ray = new Raycaster(new Vector3(center.x, center.y, center.z + 12), new Vector3(0, 0, -1));
-  assert.ok(ray.intersectObjects(party.rainPickables, false)[0]?.object.userData.csaRainLink);
+  const inFront = new Box3().setFromObject(lucas).getCenter(new Vector3());
+  const camera = new PerspectiveCamera(), ray = new Raycaster();
+  const pick = (from, to) => {
+    camera.position.copy(from);
+    camera.lookAt(to);
+    camera.updateMatrixWorld(true);
+    ray.setFromCamera(new Vector2(), camera);
+    return ray.intersectObjects(party.pickables, false).find(({ object }) => object.visible)?.object;
+  };
+  assert.ok(pick(center.clone().add(new Vector3(0, 0, 12)), center)?.userData.csaRainLink);
+  const behindLucas = inFront.clone().add(inFront.clone().sub(center).normalize().multiplyScalar(12));
+  assert.equal(pick(behindLucas, center), lucas);
+  assert.equal(tag.visible, false);
+  party.updateLabels(rain);
+  const tagPosition = tag.getWorldPosition(new Vector3());
+  assert.equal(pick(tagPosition.clone().add(new Vector3(0, 0, 12)), tagPosition), tag);
+  assert.ok(tag.userData.csaRainLink);
   assert.ok(party.nearRain(rain));
   assert.ok(!party.nearRain(W.spawn(CSA_ROOM_INDEX, 'portal')));
   assert.equal(CSA_RAIN_LINK.href, 'https://wewantdrought.me');

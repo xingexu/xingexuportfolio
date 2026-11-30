@@ -158,7 +158,9 @@ export default function JourneyWorld(props: Props) {
         if (!grid.size) return;
         const geometry = gridGeometry(grid);
         owned.push(geometry);
-        target.add(new Mesh(geometry, material));
+        const mesh = new Mesh(geometry, material);
+        target.add(mesh);
+        if (isParty) pickables.push(mesh);
       };
       addShell(group, shell.fixed);
       for (const side of Object.keys(walls) as RoomSide[]) {
@@ -185,6 +187,7 @@ export default function JourneyWorld(props: Props) {
         right.position.set(x + DOOR_HALF, 0, z);
         right.scale.x = -1;
         walls[side].group.add(left, right);
+        if (isParty) pickables.push(left, right);
         return { x, z, side, leaves: [left, right], open: 0 };
       });
       const wallFor = (p: Placement) =>
@@ -284,7 +287,7 @@ export default function JourneyWorld(props: Props) {
       const party = isParty ? makeCsaParty(baseMaterial) : undefined;
       if (party) {
         group.add(party.group);
-        pickables.push(...party.rainPickables);
+        pickables.push(...party.pickables);
       }
       const view = { group, items, props, reactive, balls, itemPositions, field, doors, route, pickables, walls, roommate, party, dormLighting, cabinet, fans };
       rooms.set(index, view);

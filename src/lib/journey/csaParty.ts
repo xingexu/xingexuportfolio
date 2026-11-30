@@ -205,7 +205,7 @@ function makePlaque(text: string, color: Color, heading = false) {
 export function makeCsaParty(material: MeshBasicMaterial) {
   const group = new Group(), geometries: BufferGeometry[] = [], plaques: NonNullable<ReturnType<typeof makePlaque>>[] = [];
   group.name = "CSA department lineup";
-  const rainPickables: Object3D[] = [];
+  const pickables: Object3D[] = [];
   const nameTags: { guest: Guest; sprite: Sprite }[] = [];
   const mesh = (grid: Grid, size = 1) => {
     const geometry = gridGeometry(grid, [0, 0, 0], 0.02, size);
@@ -225,6 +225,7 @@ export function makeCsaParty(material: MeshBasicMaterial) {
       heading.sprite.position.set(x, 33, z);
       heading.sprite.name = `${name} sign`;
       section.add(heading.sprite);
+      pickables.push(heading.sprite);
       plaques.push(heading);
     }
     for (let angle = start - 0.034; angle <= end + 0.034; angle += 0.005) {
@@ -252,17 +253,24 @@ export function makeCsaParty(material: MeshBasicMaterial) {
       part(parts.armR, parts.shoulderX, parts.shoulder + 1);
       part(parts.legL, 0, parts.hip);
       part(parts.legR, 0, parts.hip);
-      if (guest.name === "Rain Li") avatar.traverse(object => {
-        if (object instanceof Mesh) { object.userData.csaRainLink = true; rainPickables.push(object); }
+      const linksToRain = guest.name === "Rain Li";
+      avatar.traverse(object => {
+        if (object instanceof Mesh) {
+          if (linksToRain) object.userData.csaRainLink = true;
+          pickables.push(object);
+        }
       });
       const tag = makePlaque(guest.name, color);
       if (tag) {
         const top = parts.shoulder + 2 + (parts.head.bounds().maxY + 1) * AVATAR_VOXEL_SIZE;
         const at = onArc(guest.angle, CSA_LINEUP_RADIUS - 2);
         tag.sprite.position.set(at.x, top * avatar.scale.y + 2, at.z);
+        tag.sprite.name = `${guest.name} name tag`;
         tag.sprite.visible = false;
+        if (linksToRain) tag.sprite.userData.csaRainLink = true;
         nameTags.push({ guest, sprite: tag.sprite });
         section.add(tag.sprite);
+        pickables.push(tag.sprite);
         plaques.push(tag);
       }
     }
@@ -273,7 +281,7 @@ export function makeCsaParty(material: MeshBasicMaterial) {
   group.add(ribbon);
   const rain = CSA_GUESTS.find(guest => guest.name === "Rain Li");
   return {
-    group, rainPickables,
+    group, pickables,
     nearRain: (player: Vec) => !!rain && Math.hypot(player.x - rain.x, player.z - rain.z) <= 11,
     blocks: (from: Vec, to: Vec, radius: number) =>
       CSA_GUESTS.some(guest => overlapsOnMove(from, to, guest, radius + 3.8 * guest.scale)),

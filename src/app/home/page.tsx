@@ -1,24 +1,22 @@
 import type { Metadata } from "next";
-import Hero from "@/components/Hero";
-import HomeIntro from "@/components/HomeIntro";
+import { TransitionLink } from "@/components/PageTransitions";
+import { greeting } from "@/lib/midnight-ascii";
 
 export const metadata: Metadata = {
+  title: "hey, i'm zinger",
   alternates: { canonical: "/home" },
   openGraph: { url: "/home" },
 };
 
-/**
- * Home route. Server component — the Hero (a client component for its typing
- * animation) is still server-rendered into the initial HTML, so all content is
- * indexable. The .page-enter wrapper provides the entrance animation via CSS,
- * and sits inside HomeIntro so it replays once the first-load reveal ends.
- */
 export default function Page() {
   return (
-    <HomeIntro>
-      <div className="page-enter">
-        <Hero />
-      </div>
-    </HomeIntro>
+    <div className="midnight-home">
+      <h1 className="ascii-greeting">{greeting}</h1>
+      <div className="han-wordmark" lang="zh-Hans">徐新格</div>
+      <nav className="midnight-dock liquid-glass" aria-label="Portfolio">
+        <TransitionLink href="/resume">Résumé</TransitionLink>
+        <TransitionLink href="/projects">Projects</TransitionLink>
+      </nav>
+    </div>
   );
 }

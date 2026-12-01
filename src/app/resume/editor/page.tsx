@@ -12,17 +12,19 @@ export const metadata: Metadata = {
 
 export default function ResumeEditorPage() {
   return (
-    <div className="resume-editor-page">
-      <div className="resume-editor-stage">
+    <div className="portfolio-page resume-editor-page">
+      <header className="document-actions">
         <Link
           href="/resume"
-          className="resume-side-back"
-          aria-label="Back to resume preview"
-          title="Back to resume preview"
+          className="glass-button"
         >
-          <span aria-hidden>←</span>
-          <span>go back</span>
+          <span aria-hidden="true">←</span> Résumé
         </Link>
+        <a href="/resume/resume.pdf" className="glass-button">
+          Open PDF directly <span aria-hidden="true">↗</span>
+        </a>
+      </header>
+      <div className="resume-editor-frame portfolio-panel">
         <iframe
           className="resume-editor-document"
           src="/resume/resume.pdf#toolbar=1&navpanes=0&scrollbar=1&view=FitH&pagemode=none"

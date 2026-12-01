@@ -2,10 +2,12 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { JetBrains_Mono } from "next/font/google";
 import "./globals.css";
+import "./midnight.css";
 import { SITE, LINKS } from "./data";
 import Nav from "@/components/Nav";
 import Footer from "@/components/Footer";
 import PageTransitions from "@/components/PageTransitions";
+import MidnightBackground from "@/components/MidnightBackground";
 
 const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
@@ -99,6 +101,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(personJsonLd) }}
         />
+        <MidnightBackground />
         <PageTransitions>
           <Nav />
           <main id="page-content">{children}</main>

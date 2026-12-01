@@ -2,16 +2,18 @@
 
 import { TransitionLink as Link } from "@/components/PageTransitions";
 import { usePathname } from "next/navigation";
+
 export default function Nav() {
   const pathname = usePathname();
+  if (pathname === "/home") return null;
 
   return (
     <header className="nav-bar">
       <nav aria-label="Primary" className="nav-inner">
-        <Link className="nav-brand" href="/home" aria-label="Zinger home" aria-current={pathname === "/home" ? "page" : undefined}>
-          <span aria-hidden="true">/</span>ZINGER
+        <Link className="nav-brand" href="/home" aria-label="Zinger home">
+          <span aria-hidden="true">←</span> zinger
         </Link>
-        <div className="nav-links">
+        <div className="liquid-glass nav-links">
           <Link href="/projects" aria-current={pathname === "/projects" ? "page" : undefined} className="nav-link">
             Projects
           </Link>

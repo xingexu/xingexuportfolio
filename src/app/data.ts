@@ -13,34 +13,36 @@ export const SITE = {
   url: (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, ""),
 } as const;
 
-export type Project = {
-  num: string;
-  name: string;
-  desc: string;
-  stack: string[];
-  year: string;
-  url?: string;
-};
-
-// Add a new project by adding an entry here — the projects page just maps
-// over this array, so nothing else needs to change.
-export const PROJECTS: Project[] = [
+export const PROJECTS = [
   {
-    num: "01",
+    slug: "photogit",
     name: "PhotoGit",
-    desc: "Git for Photoshop — version control for your PSDs, so you can branch, commit, and roll back edits without losing a single layer.",
-    stack: ["Next.js", "TypeScript", "Vercel"],
+    desc: "Version control for Photoshop. Commit edits, branch off a layout, and restore past versions without flattening or losing a layer.",
+    date: "2026-09",
     year: "September 2026",
     url: "https://photogit-three.vercel.app/",
+    preview: {
+      src: "/images/photogit-preview.png",
+      alt: "PhotoGit’s landing page with a mountain landscape rendered in color ASCII",
+      width: 1280,
+      height: 640,
+    },
   },
   {
-    num: "02",
+    slug: "drift",
     name: "Drift",
-    desc: "My first macOS app, built to help students understand whether their online time is focused through activity insights, website blocking, and study analytics.",
-    stack: ["macOS", "Next.js", "TypeScript"],
+    desc: "My first macOS app helps students stay focused with activity tracking, website blocking, and study-session insights.",
+    date: "2026-07",
     year: "July 2026",
+    url: "https://trydriftfocus.vercel.app/",
+    preview: {
+      src: "/images/drift-full-preview.png",
+      alt: "Drift’s macOS focus app landing page",
+      width: 1800,
+      height: 1044,
+    },
   },
-];
+] as const;
 
 // Keeping all the outbound links in one spot makes it easy to update an
 // address once and have it change everywhere it's used (footer, JSON-LD, etc).

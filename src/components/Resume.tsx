@@ -1,53 +1,34 @@
-"use client";
-
 import { TransitionLink as Link } from "@/components/PageTransitions";
-import { useEffect, useState } from "react";
 
 export default function Resume() {
-  const [isVisible, setIsVisible] = useState(false);
-
-  // The PDF's onLoad usually fires quickly, but just in case it's slow (or
-  // never fires for some reason), this guarantees the resume still fades
-  // in after a short wait instead of the page looking permanently unfinished.
-  useEffect(() => {
-    const revealFallback = window.setTimeout(() => setIsVisible(true), 800);
-    return () => window.clearTimeout(revealFallback);
-  }, []);
-
   return (
-    <div className="resume-page">
-      <div className="resume-stage">
-        <Link
-          href="/home"
-          className="resume-side-back"
-          aria-label="Back home"
-          title="Back home"
-        >
-          <span aria-hidden>←</span>
-          <span>back home</span>
-        </Link>
-        <div className="resume-document-wrap">
-          {/* The <iframe> embeds the actual PDF; a full-shell <Link> sits on
-              top so a click anywhere opens the dedicated full-screen viewer
-              instead of fighting with the browser's built-in PDF controls. */}
-          <div className={`resume-preview-shell${isVisible ? " is-visible" : ""}`}>
-            <iframe
-              className="resume-preview"
-              src="/resume/resume.pdf#toolbar=0&navpanes=0&scrollbar=0&view=FitH&pagemode=none"
-              title="Xinge Xu's resume"
-              tabIndex={-1}
-              onLoad={() => setIsVisible(true)}
-            />
-            <Link
-              href="/resume/editor"
-              className="resume-preview-hit-area"
-              aria-label="Open Xinge Xu's resume in the full PDF viewer"
-              title="Open in the full PDF viewer"
-            >
-              <span className="sr-only">Open in the full PDF viewer</span>
-            </Link>
-          </div>
+    <div className="portfolio-page resume-page">
+      <header className="portfolio-heading resume-heading">
+        <div>
+          <h1>Résumé</h1>
+          <p>Xinge Xu</p>
         </div>
+        <div className="document-actions">
+          <Link href="/resume/editor" className="glass-button glass-button-primary">
+            View PDF <span aria-hidden="true">↗</span>
+          </Link>
+          <a href="/resume/resume.pdf" download="Xinge-Xu-Resume.pdf" className="glass-button">
+            Download <span aria-hidden="true">↓</span>
+          </a>
+        </div>
+      </header>
+      <div className="resume-frame portfolio-panel">
+        <iframe
+          className="resume-preview"
+          src="/resume/resume.pdf#toolbar=0&navpanes=0&scrollbar=0&view=FitH&pagemode=none"
+          title="Xinge Xu’s résumé"
+          tabIndex={-1}
+        />
+        <Link
+          href="/resume/editor"
+          className="resume-preview-hit-area"
+          aria-label="Open Xinge Xu’s résumé in the full PDF viewer"
+        />
       </div>
     </div>
   );

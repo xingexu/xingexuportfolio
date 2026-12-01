@@ -72,11 +72,11 @@ export default function GithubActivity({ username, profileUrl }: { username: str
   const total = data?.total;
 
   return (
-    <section className="github-activity px-panel" aria-labelledby="github-activity-title" aria-busy={!data && !failed}>
+    <section className="github-activity portfolio-panel" aria-labelledby="github-activity-title" aria-busy={!data && !failed}>
       <div className="github-activity-header">
         <div>
-          <h2 id="github-activity-title" className="drift-card-title">
-            GITHUB ACTIVITY
+          <h2 id="github-activity-title">
+            GitHub activity
           </h2>
           <p className="github-activity-sub" role="status">
             {total !== undefined ? `${total.toLocaleString()} contributions in ${data?.year}` : "live from github.com"}
@@ -91,8 +91,8 @@ export default function GithubActivity({ username, profileUrl }: { username: str
           }}>
             {Array.from({ length: 4 }, (_, i) => currentYear - i).map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
-          <a href={profileUrl} target="_blank" rel="noreferrer" className="px-btn px-btn-secondary">
-            @{username} <span aria-hidden>→</span>
+          <a href={profileUrl} target="_blank" rel="noreferrer" className="glass-button">
+            @{username} <span aria-hidden>↗</span>
           </a>
         </div>
       </div>

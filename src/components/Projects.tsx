@@ -8,24 +8,11 @@ import { LINKS } from "@/app/data";
  */
 export default function Projects() {
   return (
-    <div
-      style={{
-        position: "relative",
-        zIndex: 10,
-        maxWidth: 1040,
-        margin: "0 auto",
-        padding: "130px 28px 100px",
-      }}
-    >
-      <h1
-        className="font-pixel"
-        style={{ fontSize: "clamp(26px, 4.5vw, 44px)", fontWeight: 700, color: "var(--text)", marginBottom: 48 }}
-      >
-        projects
-      </h1>
+    <div className="projects-page">
+      <h1>Projects</h1>
 
       <Reveal>
-        <section className="drift-showcase" aria-labelledby="photogit-preview-title" style={{ marginBottom: 56 }}>
+        <section id="photogit" className="drift-showcase" aria-labelledby="photogit-preview-title" style={{ marginBottom: 56 }}>
           <div className="drift-preview-stack">
             <a
               className="drift-preview-link"
@@ -56,7 +43,7 @@ export default function Projects() {
               target="_blank"
               rel="noreferrer"
             >
-              <h2 id="photogit-preview-title" className="font-pixel drift-brick-title">
+              <h2 id="photogit-preview-title" className="drift-brick-title">
                 Try PhotoGit!
               </h2>
               <span className="drift-click-indicator" aria-hidden="true">
@@ -68,10 +55,10 @@ export default function Projects() {
 
             <article className="drift-info-card px-panel">
               <div className="drift-card-heading">
-                <time className="font-pixel drift-card-date" dateTime="2026-09">
+                <time className="drift-card-date" dateTime="2026-09">
                   — September 2026
                 </time>
-                <h2 className="font-pixel drift-card-title">ABOUT</h2>
+                <h2 className="drift-card-title">About</h2>
               </div>
               <p>
                 PhotoGit is git for Photoshop — version control for your PSDs. Commit edits, branch off a layout, and
@@ -83,7 +70,7 @@ export default function Projects() {
       </Reveal>
 
       <Reveal>
-        <section className="drift-showcase" aria-labelledby="drift-preview-title" style={{ marginBottom: 56 }}>
+        <section id="drift" className="drift-showcase" aria-labelledby="drift-preview-title" style={{ marginBottom: 56 }}>
           <div className="drift-preview-stack">
             <a
               className="drift-preview-link"
@@ -114,7 +101,7 @@ export default function Projects() {
               target="_blank"
               rel="noreferrer"
             >
-              <h2 id="drift-preview-title" className="font-pixel drift-brick-title">
+              <h2 id="drift-preview-title" className="drift-brick-title">
                 Try Drift!
               </h2>
               <span className="drift-click-indicator" aria-hidden="true">
@@ -126,10 +113,10 @@ export default function Projects() {
 
             <article className="drift-info-card px-panel">
               <div className="drift-card-heading">
-                <time className="font-pixel drift-card-date" dateTime="2026-07">
+                <time className="drift-card-date" dateTime="2026-07">
                   — July 2026
                 </time>
-                <h2 className="font-pixel drift-card-title">ABOUT</h2>
+                <h2 className="drift-card-title">About</h2>
               </div>
               <p>
                 Drift is my first macOS app. It helps students understand their online focus through activity tracking,

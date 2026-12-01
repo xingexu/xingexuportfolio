@@ -75,7 +75,7 @@ export default function GithubActivity({ username, profileUrl }: { username: str
     <section className="github-activity px-panel" aria-labelledby="github-activity-title" aria-busy={!data && !failed}>
       <div className="github-activity-header">
         <div>
-          <h2 id="github-activity-title" className="font-pixel drift-card-title">
+          <h2 id="github-activity-title" className="drift-card-title">
             GITHUB ACTIVITY
           </h2>
           <p className="github-activity-sub" role="status">

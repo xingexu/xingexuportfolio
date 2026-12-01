@@ -44,7 +44,7 @@ export default function Resume() {
               aria-label="Open Xinge Xu's resume in the full PDF viewer"
               title="Open in the full PDF viewer"
             >
-              <span className="resume-preview-label">Open in the full PDF viewer</span>
+              <span className="sr-only">Open in the full PDF viewer</span>
             </Link>
           </div>
         </div>

@@ -17,9 +17,5 @@ export const metadata: Metadata = {
  * Projects route. Fully server-rendered content at a real, shareable URL.
  */
 export default function ProjectsPage() {
-  return (
-    <div className="projects-page tab-enter">
-      <Projects />
-    </div>
-  );
+  return <Projects />;
 }

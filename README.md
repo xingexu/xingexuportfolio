@@ -2,7 +2,7 @@
 
 [xinge.ca](https://xinge.ca/) · [Projects](https://xinge.ca/projects) · [Résumé](https://xinge.ca/resume)
 
-Built with Next.js, React, TypeScript, and Three.js. The site opens on my portfolio. Select **Psst, click here!** to enter my dorm, then use **Objects** to explore six 3D voxel chapters, from my arrival in Canada to my first year at Western University.
+Built with Next.js, React, and TypeScript. The homepage uses a midnight ASCII landscape and an animated ZINGER wordmark.
 
 ## Run locally
 

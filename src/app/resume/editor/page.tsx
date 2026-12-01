@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export default function ResumeEditorPage() {
   return (
-    <div className="resume-editor-page tab-enter">
+    <div className="resume-editor-page">
       <div className="resume-editor-stage">
         <Link
           href="/resume"

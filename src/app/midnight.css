@@ -68,13 +68,20 @@
   text-shadow: 0 0 14px #a4d4ff;
 }
 
-.site-shell:has(.midnight-field[data-ready]) .ascii-greeting {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+@media (forced-colors: none) {
+  .site-shell:has(.midnight-field[data-ready]) .ascii-greeting {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (forced-colors: active) {
+  .midnight-backdrop { display: none; }
+  .liquid-glass a[aria-current="page"] { text-decoration: underline; }
 }
 
 .midnight-dock {

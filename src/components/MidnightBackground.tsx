@@ -12,13 +12,16 @@ const trailLifetime = 620;
 export default function MidnightBackground() {
   const showGreeting = usePathname() === "/home";
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const greetingRef = useRef<HTMLCanvasElement>(null);
   const trailRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
+    const greetingCanvas = greetingRef.current;
     const trailCanvas = trailRef.current;
     const stage = canvas?.parentElement;
     const art = canvas?.getContext("2d");
+    const lettering = greetingCanvas?.getContext("2d");
     const light = trailCanvas?.getContext("2d");
     const sample = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
     if (!canvas || !trailCanvas || !stage || !art || !light || !sample) return;
@@ -31,12 +34,18 @@ export default function MidnightBackground() {
     let disposed = false;
     let width = 0;
     let height = 0;
+    let greetingBounds: DOMRect | null = null;
 
     function clearTrail() {
       cancelAnimationFrame(trailFrame);
       trailFrame = 0;
       trail.length = 0;
       light?.clearRect(0, 0, width, height);
+    }
+
+    function leave() {
+      greetingCanvas?.removeAttribute("data-hovered");
+      clearTrail();
     }
 
     function drawTrail(time: number) {
@@ -74,10 +83,16 @@ export default function MidnightBackground() {
     }
 
     function move(event: PointerEvent) {
-      if (!stage || !canvas?.hasAttribute("data-ready") || event.pointerType !== "mouse" || motion.matches || document.hidden) return;
+      if (!stage || !canvas?.hasAttribute("data-ready") || event.pointerType !== "mouse" || document.hidden) return;
       const bounds = stage.getBoundingClientRect();
       const x = event.clientX - bounds.left;
       const y = event.clientY - bounds.top;
+      if (greetingBounds) {
+        greetingCanvas?.toggleAttribute("data-hovered",
+          x >= greetingBounds.left && x < greetingBounds.right &&
+          y >= greetingBounds.top && y < greetingBounds.bottom);
+      }
+      if (motion.matches) return;
       const time = performance.now();
       const last = trail.at(-1);
       if (last && Math.hypot(x - last.x, y - last.y) < 8 && time - last.time < 120) return;
@@ -100,7 +115,6 @@ export default function MidnightBackground() {
       art.setTransform(dpr, 0, 0, dpr, 0, 0);
       light.setTransform(dpr, 0, 0, dpr, 0, 0);
       const fieldFont = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-      const greetingFont = `700 ${style.fontSize} ${style.fontFamily}`;
       art.font = fieldFont;
       art.textBaseline = "middle";
       art.textAlign = "center";
@@ -109,11 +123,32 @@ export default function MidnightBackground() {
       const rows = Math.ceil(height / cellHeight);
       const xOffset = (width - columns * cellWidth) / 2;
       const yOffset = (height - rows * cellHeight) / 2;
-      const title = showGreeting
+      const title = lettering
         ? greetingMask(sample, style.fontFamily, columns, rows, cellWidth / cellHeight, width < 600 ? .68 : .58)
         : null;
       const titleX = Math.floor((columns - (title?.width ?? 0)) / 2);
       const titleY = Math.floor((rows - (title?.height ?? 0)) / 2);
+
+      if (title && greetingCanvas && lettering) {
+        greetingBounds = new DOMRect(
+          xOffset + titleX * cellWidth,
+          yOffset + titleY * cellHeight,
+          title.width * cellWidth,
+          title.height * cellHeight,
+        );
+        const { x, y, width: titleWidth, height: titleHeight } = greetingBounds;
+        greetingCanvas.style.left = `${x}px`;
+        greetingCanvas.style.top = `${y}px`;
+        greetingCanvas.style.width = `${titleWidth}px`;
+        greetingCanvas.style.height = `${titleHeight}px`;
+        greetingCanvas.width = Math.round(titleWidth * dpr);
+        greetingCanvas.height = Math.round(titleHeight * dpr);
+        lettering.setTransform(greetingCanvas.width / titleWidth, 0, 0, greetingCanvas.height / titleHeight, 0, 0);
+        lettering.font = `700 ${style.fontSize} ${style.fontFamily}`;
+        lettering.textBaseline = "middle";
+        lettering.textAlign = "center";
+        lettering.fillStyle = "#fff";
+      }
 
       sample.canvas.width = columns;
       sample.canvas.height = rows;
@@ -135,13 +170,13 @@ export default function MidnightBackground() {
           const x = xOffset + (column + .5) * cellWidth;
           const titleColumn = column - titleX;
           const titleRow = row - titleY;
-          if (title && titleColumn >= 0 && titleColumn < title.width && titleRow >= 0 && titleRow < title.height
+          if (lettering && title && titleColumn >= 0 && titleColumn < title.width && titleRow >= 0 && titleRow < title.height
             && title.pixels[(titleRow * title.width + titleColumn) * 4 + 3] >= 85) {
             const seed = ((column * 67) ^ (row * 43)) >>> 0;
-            art.fillStyle = "#fff";
-            art.font = greetingFont;
-            art.fillText(greetingGlyphs[seed % greetingGlyphs.length], x, y, cellWidth);
-            art.font = fieldFont;
+            lettering.fillText(
+              greetingGlyphs[seed % greetingGlyphs.length],
+              (titleColumn + .5) * cellWidth, (titleRow + .5) * cellHeight, cellWidth,
+            );
             continue;
           }
 
@@ -173,8 +208,9 @@ export default function MidnightBackground() {
     observer.observe(stage);
     void document.fonts.ready.then(schedule);
     window.addEventListener("pointermove", move, { passive: true });
-    window.addEventListener("blur", clearTrail);
-    document.addEventListener("visibilitychange", clearTrail);
+    document.documentElement.addEventListener("pointerleave", leave);
+    window.addEventListener("blur", leave);
+    document.addEventListener("visibilitychange", leave);
     motion.addEventListener("change", clearTrail);
 
     return () => {
@@ -182,17 +218,19 @@ export default function MidnightBackground() {
       observer.disconnect();
       photo.removeEventListener("load", schedule);
       window.removeEventListener("pointermove", move);
-      window.removeEventListener("blur", clearTrail);
-      document.removeEventListener("visibilitychange", clearTrail);
+      document.documentElement.removeEventListener("pointerleave", leave);
+      window.removeEventListener("blur", leave);
+      document.removeEventListener("visibilitychange", leave);
       motion.removeEventListener("change", clearTrail);
       cancelAnimationFrame(renderFrame);
-      clearTrail();
+      leave();
     };
   }, [showGreeting]);
 
   return (
     <div className="midnight-backdrop" data-interior={!showGreeting || undefined} aria-hidden="true">
       <canvas ref={canvasRef} className="midnight-field" />
+      {showGreeting && <canvas ref={greetingRef} className="midnight-greeting" />}
       <canvas ref={trailRef} className="midnight-trail" />
     </div>
   );

@@ -10,7 +10,6 @@ export default function Nav() {
   const isHome = pathname === "/home";
   const active = pathname.startsWith("/resume") ? "resume" : pathname === "/projects" ? "projects" : "";
   const dockRef = useRef<HTMLDivElement>(null);
-  const wobble = useRef<Animation | null>(null);
   const recovery = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useLayoutEffect(() => {
@@ -20,16 +19,6 @@ export default function Nav() {
     return () => clearTimeout(recovery.current);
   }, [pathname, active]);
 
-  useLayoutEffect(() => {
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const stopWobble = () => wobble.current?.cancel();
-    motion.addEventListener("change", stopWobble);
-    return () => {
-      motion.removeEventListener("change", stopWobble);
-      stopWobble();
-    };
-  }, []);
-
   function select(destination: string) {
     const dock = dockRef.current;
     if (!dock) return;
@@ -37,15 +26,6 @@ export default function Nav() {
     clearTimeout(recovery.current);
     // Restore the current tab if navigation fails or is superseded.
     recovery.current = setTimeout(() => { dock.dataset.active = active; }, 8000);
-    wobble.current?.cancel();
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    wobble.current = dock.animate([
-      { transform: "scale(1)" },
-      { transform: "scale(1.055, .92) rotate(-.7deg)", offset: .18 },
-      { transform: "scale(.975, 1.055) rotate(.45deg)", offset: .4 },
-      { transform: "scale(1.015, .985) rotate(-.2deg)", offset: .65 },
-      { transform: "scale(1)" },
-    ], { duration: 620, easing: "cubic-bezier(.22, .8, .32, 1)" });
   }
 
   return (

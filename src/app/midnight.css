@@ -44,11 +44,22 @@
   font-variant-ligatures: none;
 }
 
+.midnight-greeting {
+  position: absolute;
+  pointer-events: none;
+  filter: drop-shadow(0 0 2px #fff9) drop-shadow(0 0 8px #a4d4ff99);
+  transition: filter 180ms ease;
+}
+
+.midnight-greeting[data-hovered] {
+  filter: drop-shadow(0 0 3px #fffe) drop-shadow(0 0 14px #a4d4ff);
+}
+
 .midnight-trail { mix-blend-mode: screen; }
 
 .ascii-greeting {
   font: 700 clamp(18px, 5vw, 54px) / 1 Arial, "Liberation Sans", sans-serif;
-  color: #fff2eb;
+  color: #fff;
 }
 
 .han-wordmark {
@@ -187,7 +198,7 @@
   box-shadow: 0 3px 12px #07041244, inset 0 1px 1px #fffa, inset 0 -1px 2px #c1a2ff66;
   opacity: 0;
   transform: translateX(0);
-  transition: transform 620ms cubic-bezier(.34, 1.6, .42, 1), opacity 180ms ease;
+  transition: transform 620ms cubic-bezier(.22, 1, .36, 1), opacity 180ms ease;
   pointer-events: none;
 }
 

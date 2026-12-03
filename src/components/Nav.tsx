@@ -17,11 +17,15 @@ export default function Nav() {
         </Link>
         <div className="nav-links">
           <Link href="/projects" aria-current={pathname === "/projects" ? "page" : undefined} className="nav-link">
-            Check out what I’ve built
+            {isHome ? "Check out what I’ve built" : "Projects"}
             {isHome && <span aria-hidden="true">→</span>}
           </Link>
           <Link href="/resume" aria-current={isResume ? "page" : undefined} className="nav-link">
             Résumé
+            {isHome && <span aria-hidden="true">→</span>}
+          </Link>
+          <Link href="/writing" aria-current={pathname === "/writing" ? "page" : undefined} className="nav-link">
+            Writing
             {isHome && <span aria-hidden="true">→</span>}
           </Link>
         </div>

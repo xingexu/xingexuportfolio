@@ -63,7 +63,32 @@ html {
 }
 
 .nav-inner { min-height: 78px; }
-.nav-links { position: relative; flex: none; }
+.nav-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: clamp(12px, 3vw, 28px);
+}
+
+.nav-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  color: var(--text);
+  font-size: clamp(13px, 3vw, 15px);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--link);
+  text-underline-offset: .35em;
+  transition: color 180ms ease;
+}
+
+.nav-link:hover, .nav-link:focus-visible, .nav-link[aria-current="page"] {
+  color: var(--accent);
+}
+
+.nav-link[aria-current="page"] { text-decoration-thickness: 2px; }
+
 .social-links { display: flex; align-items: center; }
 .site-footer-inner { padding-block: 12px; }
 .site-footer-copyright { color: var(--text-2); font-size: 12px; }

@@ -9,8 +9,8 @@ const tones = " .,:;ir+=xX%#@";
 const greetingGlyphs = "####%%XX++";
 const photoPath = "/images/midnight-mountains.webp";
 const mountainRevealDuration = 900;
-const greetingRevealDuration = 850;
-const greetingScatterDuration = 650;
+const greetingScatterDuration = 360;
+const glyphUpdateInterval = 100;
 const trailLifetime = 620;
 
 export default function MidnightBackground() {
@@ -42,6 +42,8 @@ export default function MidnightBackground() {
     let renderFrame = 0;
     let revealFrame = 0;
     let trailFrame = 0;
+    let glyphTimer: number | undefined;
+    let updateGlyphs: (() => void) | undefined;
     let disposed = false;
     let width = 0;
     let height = 0;
@@ -58,6 +60,24 @@ export default function MidnightBackground() {
     function leave() {
       greetingCanvas?.removeAttribute("data-hovered");
       clearTrail();
+    }
+
+    function syncGlyphTimer() {
+      window.clearInterval(glyphTimer);
+      glyphTimer = updateGlyphs && !motion.matches && !document.hidden
+        ? window.setInterval(updateGlyphs, glyphUpdateInterval)
+        : undefined;
+    }
+
+    function handleVisibilityChange() {
+      leave();
+      syncGlyphTimer();
+    }
+
+    function handleMotionChange() {
+      clearTrail();
+      if (motion.matches) greetingCanvas?.removeAttribute("data-intro-glow");
+      syncGlyphTimer();
     }
 
     function drawTrail(time: number) {
@@ -117,12 +137,15 @@ export default function MidnightBackground() {
       if (!photo.complete || !stage || !canvas || !art || !trailCanvas || !light || !sample) return;
       const bounds = stage.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      if (!bounds.width || !bounds.height || (width === bounds.width && height === bounds.height && pixelRatio === dpr)) return;
+      if (width === bounds.width && height === bounds.height && pixelRatio === dpr) return;
       cancelAnimationFrame(revealFrame);
+      updateGlyphs = undefined;
+      syncGlyphTimer();
       clearTrail();
-      const animateIntro = !didReveal.current && !motion.matches && photo.naturalWidth > 0;
       ({ width, height } = bounds);
       pixelRatio = dpr;
+      if (!width || !height) return;
+      const animateIntro = !didReveal.current && !motion.matches && photo.naturalWidth > 0;
       const style = getComputedStyle(canvas);
       const cellHeight = parseFloat(style.fontSize) * 1.03;
       canvas.width = trailCanvas.width = Math.round(width * dpr);
@@ -166,6 +189,7 @@ export default function MidnightBackground() {
           context.textAlign = "center";
         }
         greetingCanvas.style.opacity = "";
+        greetingCanvas.removeAttribute("data-intro-glow");
         lettering.font = `700 ${style.fontSize} ${style.fontFamily}`;
         lettering.fillStyle = "#fff";
         if (underlayCanvas && underlay) {
@@ -188,6 +212,7 @@ export default function MidnightBackground() {
       }
       const { data } = sample.getImageData(0, 0, columns, rows);
       const greetingCells: { column: number; row: number }[] = [];
+      const mountainCells: { x: number; y: number; tone: number; color: string }[] = [];
 
       function paintGreeting(column: number, row: number) {
         const seed = (((column + titleX) * 67) ^ ((row + titleY) * 43)) >>> 0;
@@ -226,13 +251,32 @@ export default function MidnightBackground() {
         const tone = Math.min(tones.length - 1, Math.floor(value ** .96 * tones.length + jitter));
         if (tone === 0) return;
 
-        field.fillStyle = `rgb(${red * .68 + 18} ${green * .58 + 15} ${blue * .65 + 28})`;
+        const color = `rgb(${red * .68 + 18} ${green * .58 + 15} ${blue * .65 + 28})`;
+        field.fillStyle = color;
         field.fillText(tones[tone], x, y, cellWidth);
+        if (field === art) mountainCells.push({ x, y, tone, color });
       };
+
+      function startGlyphUpdates() {
+        if (!art || !mountainCells.length) return;
+        const changes = Math.min(700, Math.ceil(mountainCells.length * .08));
+        updateGlyphs = () => {
+          for (let change = 0; change < changes; change++) {
+            const { x, y, tone, color } = mountainCells[Math.floor(Math.random() * mountainCells.length)];
+            // Swap nearby density levels to keep the mountain's silhouette readable.
+            const nextTone = Math.max(1, Math.min(tones.length - 1, tone + Math.floor(Math.random() * 3) - 1));
+            art.clearRect(x - cellWidth / 2, y - cellHeight / 2, cellWidth, cellHeight);
+            art.fillStyle = color;
+            art.fillText(tones[nextTone], x, y, cellWidth);
+          }
+        };
+        syncGlyphTimer();
+      }
 
       const cellCount = rows * columns;
       if (!animateIntro) {
         for (let cell = 0; cell < cellCount; cell++) paintCell(cell);
+        startGlyphUpdates();
       } else {
         // Shuffle positions once and paint each cell only when it appears.
         const order = new Uint32Array(cellCount);
@@ -248,21 +292,22 @@ export default function MidnightBackground() {
 
         function revealGreeting(time: number) {
           if (!greetingCanvas) return;
-          const elapsed = motion.matches ? greetingRevealDuration : time - greetingStart;
-          const count = Math.ceil(greetingCells.length * Math.min(1, elapsed / greetingScatterDuration));
+          const progress = motion.matches ? 1 : Math.min(1, (time - greetingStart) / greetingScatterDuration);
+          const count = Math.ceil(greetingCells.length * progress);
           while (greeted < count) {
             const { column, row } = greetingCells[greeted++];
             underlay?.clearRect(column * cellWidth, row * cellHeight, cellWidth, cellHeight);
             paintGreeting(column, row);
           }
 
-          const progress = Math.min(1, elapsed / greetingRevealDuration);
           if (progress < 1) {
             greetingCanvas.style.opacity = String(.4 + .6 * progress * progress * (3 - 2 * progress));
             revealFrame = requestAnimationFrame(revealGreeting);
           } else {
             greetingCanvas.style.opacity = "";
             if (underlayCanvas) underlayCanvas.style.opacity = "0";
+            if (!motion.matches) greetingCanvas.setAttribute("data-intro-glow", "");
+            startGlyphUpdates();
           }
         }
 
@@ -275,6 +320,8 @@ export default function MidnightBackground() {
           } else if (greetingCells.length) {
             greetingStart = time;
             revealGreeting(time);
+          } else {
+            startGlyphUpdates();
           }
         }
         reveal(startTime);
@@ -297,8 +344,8 @@ export default function MidnightBackground() {
     window.addEventListener("pointermove", move, { passive: true });
     document.documentElement.addEventListener("pointerleave", leave);
     window.addEventListener("blur", leave);
-    document.addEventListener("visibilitychange", leave);
-    motion.addEventListener("change", clearTrail);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    motion.addEventListener("change", handleMotionChange);
 
     return () => {
       disposed = true;
@@ -308,10 +355,11 @@ export default function MidnightBackground() {
       window.removeEventListener("pointermove", move);
       document.documentElement.removeEventListener("pointerleave", leave);
       window.removeEventListener("blur", leave);
-      document.removeEventListener("visibilitychange", leave);
-      motion.removeEventListener("change", clearTrail);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      motion.removeEventListener("change", handleMotionChange);
       cancelAnimationFrame(renderFrame);
       cancelAnimationFrame(revealFrame);
+      window.clearInterval(glyphTimer);
       leave();
     };
   }, [showGreeting]);

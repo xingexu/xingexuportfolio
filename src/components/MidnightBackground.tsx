@@ -9,8 +9,7 @@ const tones = " .,:;ir+=xX%#@";
 const greetingGlyphs = "####%%XX++";
 const photoPath = "/images/midnight-mountains.webp";
 const mountainRevealDuration = 900;
-const greetingRevealDuration = 850;
-const greetingScatterDuration = 650;
+const greetingScatterDuration = 360;
 const trailLifetime = 620;
 
 export default function MidnightBackground() {
@@ -166,6 +165,7 @@ export default function MidnightBackground() {
           context.textAlign = "center";
         }
         greetingCanvas.style.opacity = "";
+        greetingCanvas.removeAttribute("data-intro-glow");
         lettering.font = `700 ${style.fontSize} ${style.fontFamily}`;
         lettering.fillStyle = "#fff";
         if (underlayCanvas && underlay) {
@@ -248,21 +248,21 @@ export default function MidnightBackground() {
 
         function revealGreeting(time: number) {
           if (!greetingCanvas) return;
-          const elapsed = motion.matches ? greetingRevealDuration : time - greetingStart;
-          const count = Math.ceil(greetingCells.length * Math.min(1, elapsed / greetingScatterDuration));
+          const progress = motion.matches ? 1 : Math.min(1, (time - greetingStart) / greetingScatterDuration);
+          const count = Math.ceil(greetingCells.length * progress);
           while (greeted < count) {
             const { column, row } = greetingCells[greeted++];
             underlay?.clearRect(column * cellWidth, row * cellHeight, cellWidth, cellHeight);
             paintGreeting(column, row);
           }
 
-          const progress = Math.min(1, elapsed / greetingRevealDuration);
           if (progress < 1) {
             greetingCanvas.style.opacity = String(.4 + .6 * progress * progress * (3 - 2 * progress));
             revealFrame = requestAnimationFrame(revealGreeting);
           } else {
             greetingCanvas.style.opacity = "";
             if (underlayCanvas) underlayCanvas.style.opacity = "0";
+            if (!motion.matches) greetingCanvas.setAttribute("data-intro-glow", "");
           }
         }
 

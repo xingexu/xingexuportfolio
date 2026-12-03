@@ -10,6 +10,7 @@ const SOCIAL_LINKS = [
 export default function SocialLinks({ showLabels = false }: { showLabels?: boolean }) {
   return (
     <nav aria-label="Social and contact" className={`social-links${showLabels ? " social-links-labeled" : ""}`}>
+      {showLabels && <span className="social-contact-label">Let’s get in contact</span>}
       {SOCIAL_LINKS.map(({ label, href, Icon }) => (
         <a
           key={label}

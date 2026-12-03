@@ -117,6 +117,9 @@
 .nav-home .nav-links { justify-content: center; }
 
 .social-links-labeled {
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 3px;
   white-space: nowrap;
 }

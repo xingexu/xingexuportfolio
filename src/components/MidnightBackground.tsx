@@ -7,6 +7,7 @@ import { greetingMask } from "@/lib/midnight-ascii";
 const tones = " .,:;ir+=xX%#@";
 const greetingGlyphs = "####%%XX++";
 const photoPath = "/images/midnight-mountains.webp";
+const revealDuration = 320;
 const trailLifetime = 620;
 
 export default function MidnightBackground() {
@@ -14,6 +15,8 @@ export default function MidnightBackground() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const greetingRef = useRef<HTMLCanvasElement>(null);
   const trailRef = useRef<HTMLCanvasElement>(null);
+  const photoRef = useRef<HTMLImageElement>(null);
+  const didReveal = useRef(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -27,13 +30,15 @@ export default function MidnightBackground() {
     if (!canvas || !trailCanvas || !stage || !art || !light || !sample) return;
 
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const photo = new Image();
+    const photo = photoRef.current ?? (photoRef.current = new Image());
     const trail: { x: number; y: number; time: number }[] = [];
     let renderFrame = 0;
+    let revealFrame = 0;
     let trailFrame = 0;
     let disposed = false;
     let width = 0;
     let height = 0;
+    let pixelRatio = 0;
     let greetingBounds: DOMRect | null = null;
 
     function clearTrail() {
@@ -101,13 +106,15 @@ export default function MidnightBackground() {
       if (!trailFrame) trailFrame = requestAnimationFrame(drawTrail);
     }
 
-    function layout() {
-      if (!stage || !canvas || !art || !trailCanvas || !light || !sample) return;
+    function layout(startTime: number) {
+      if (!photo.complete || !stage || !canvas || !art || !trailCanvas || !light || !sample) return;
       const bounds = stage.getBoundingClientRect();
-      if (!bounds.width || !bounds.height) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (!bounds.width || !bounds.height || (width === bounds.width && height === bounds.height && pixelRatio === dpr)) return;
+      cancelAnimationFrame(revealFrame);
       clearTrail();
       ({ width, height } = bounds);
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      pixelRatio = dpr;
       const style = getComputedStyle(canvas);
       const cellHeight = parseFloat(style.fontSize) * 1.03;
       canvas.width = trailCanvas.width = Math.round(width * dpr);
@@ -164,35 +171,56 @@ export default function MidnightBackground() {
       }
       const { data } = sample.getImageData(0, 0, columns, rows);
 
-      for (let row = 0; row < rows; row++) {
-        const y = yOffset + (row + .5) * cellHeight;
-        for (let column = 0; column < columns; column++) {
-          const x = xOffset + (column + .5) * cellWidth;
-          const titleColumn = column - titleX;
-          const titleRow = row - titleY;
-          if (lettering && title && titleColumn >= 0 && titleColumn < title.width && titleRow >= 0 && titleRow < title.height
-            && title.pixels[(titleRow * title.width + titleColumn) * 4 + 3] >= 85) {
-            const seed = ((column * 67) ^ (row * 43)) >>> 0;
-            lettering.fillText(
-              greetingGlyphs[seed % greetingGlyphs.length],
-              (titleColumn + .5) * cellWidth, (titleRow + .5) * cellHeight, cellWidth,
-            );
-            continue;
-          }
-
-          const index = (row * columns + column) * 4;
-          const red = data[index];
-          const green = data[index + 1];
-          const blue = data[index + 2];
-          const value = (red * .2126 + green * .7152 + blue * .0722) / 255;
-          const jitter = ((column * 23 + row * 37 + column * row * 3) % 13) / 13;
-          const tone = Math.min(tones.length - 1, Math.floor(value ** .96 * tones.length + jitter));
-          if (tone === 0) continue;
-
-          art.fillStyle = `rgb(${red * .68 + 18} ${green * .58 + 15} ${blue * .65 + 28})`;
-          art.fillText(tones[tone], x, y, cellWidth);
+      const paintCell = (cell: number) => {
+        const row = Math.floor(cell / columns);
+        const column = cell % columns;
+        const titleColumn = column - titleX;
+        const titleRow = row - titleY;
+        if (lettering && title && titleColumn >= 0 && titleColumn < title.width && titleRow >= 0 && titleRow < title.height
+          && title.pixels[(titleRow * title.width + titleColumn) * 4 + 3] >= 85) {
+          const seed = ((column * 67) ^ (row * 43)) >>> 0;
+          lettering.fillText(
+            greetingGlyphs[seed % greetingGlyphs.length],
+            (titleColumn + .5) * cellWidth, (titleRow + .5) * cellHeight, cellWidth,
+          );
+          return;
         }
+
+        const index = cell * 4;
+        const red = data[index];
+        const green = data[index + 1];
+        const blue = data[index + 2];
+        const value = (red * .2126 + green * .7152 + blue * .0722) / 255;
+        const jitter = ((column * 23 + row * 37 + column * row * 3) % 13) / 13;
+        const tone = Math.min(tones.length - 1, Math.floor(value ** .96 * tones.length + jitter));
+        if (tone === 0) return;
+
+        art.fillStyle = `rgb(${red * .68 + 18} ${green * .58 + 15} ${blue * .65 + 28})`;
+        art.fillText(tones[tone], xOffset + (column + .5) * cellWidth, yOffset + (row + .5) * cellHeight, cellWidth);
+      };
+
+      const cellCount = rows * columns;
+      if (didReveal.current || motion.matches) {
+        for (let cell = 0; cell < cellCount; cell++) paintCell(cell);
+      } else {
+        // Shuffle positions once and paint each cell only when it appears.
+        const order = new Uint32Array(cellCount);
+        for (let cell = 0; cell < cellCount; cell++) {
+          const other = Math.floor(Math.random() * (cell + 1));
+          order[cell] = order[other];
+          order[other] = cell;
+        }
+
+        let painted = 0;
+        function reveal(time: number) {
+          const progress = motion.matches ? 1 : Math.min(1, (time - startTime) / revealDuration);
+          const count = Math.ceil(cellCount * (1 - .94 * (1 - progress) ** 1.6));
+          while (painted < count) paintCell(order[painted++]);
+          if (painted < cellCount) revealFrame = requestAnimationFrame(reveal);
+        }
+        reveal(startTime);
       }
+      didReveal.current = true;
       canvas.setAttribute("data-ready", "");
     }
 
@@ -203,10 +231,10 @@ export default function MidnightBackground() {
     }
 
     photo.addEventListener("load", schedule);
-    photo.src = photoPath;
+    photo.addEventListener("error", schedule);
+    if (!photo.src) photo.src = photoPath;
     const observer = new ResizeObserver(schedule);
     observer.observe(stage);
-    void document.fonts.ready.then(schedule);
     window.addEventListener("pointermove", move, { passive: true });
     document.documentElement.addEventListener("pointerleave", leave);
     window.addEventListener("blur", leave);
@@ -217,12 +245,14 @@ export default function MidnightBackground() {
       disposed = true;
       observer.disconnect();
       photo.removeEventListener("load", schedule);
+      photo.removeEventListener("error", schedule);
       window.removeEventListener("pointermove", move);
       document.documentElement.removeEventListener("pointerleave", leave);
       window.removeEventListener("blur", leave);
       document.removeEventListener("visibilitychange", leave);
       motion.removeEventListener("change", clearTrail);
       cancelAnimationFrame(renderFrame);
+      cancelAnimationFrame(revealFrame);
       leave();
     };
   }, [showGreeting]);

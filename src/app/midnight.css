@@ -92,7 +92,6 @@
 
 @media (forced-colors: active) {
   .midnight-backdrop { display: none; }
-  .liquid-glass a[aria-current="page"] { text-decoration: underline; }
 }
 
 .nav-home {
@@ -101,6 +100,8 @@
   inset-inline-start: 50%;
   top: max(58svh, calc(100svh - 158px - env(safe-area-inset-bottom)));
   translate: -50% 0;
+  width: max-content;
+  max-width: calc(100% - 2 * var(--site-gutter));
   display: grid;
   justify-items: center;
   gap: 14px;
@@ -113,6 +114,7 @@
 }
 
 .nav-home .nav-brand { display: none; }
+.nav-home .nav-links { justify-content: center; }
 
 .social-links-labeled {
   gap: 3px;
@@ -137,85 +139,6 @@
   color: #fff;
 }
 
-.liquid-glass {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  width: clamp(224px, 25vw, 264px);
-  gap: 4px;
-  padding: 6px;
-  border: 1px solid #f6eaff65;
-  border-radius: 100px;
-  background:
-    radial-gradient(ellipse at 10% 0, #ffc6a338, transparent 64%),
-    radial-gradient(ellipse at 100% 100%, #a7bbff44, transparent 66%),
-    linear-gradient(160deg, #f1edff29, #25203388 57%, #151022b0);
-  -webkit-backdrop-filter: blur(22px) saturate(1.7);
-  backdrop-filter: blur(22px) saturate(1.7);
-  box-shadow: 0 12px 32px #0007, inset 0 1px 1px #fff9, inset 0 -1px 2px #b8a5fe55;
-  color: #fff6f4;
-}
-
-.liquid-glass::before {
-  content: "";
-  position: absolute;
-  inset: 0 18% auto;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, #fff9, transparent);
-  pointer-events: none;
-}
-
-.liquid-glass a {
-  position: relative;
-  display: grid;
-  min-height: 44px;
-  place-items: center;
-  padding-inline: 12px;
-  border-radius: inherit;
-  color: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  text-decoration: none;
-  transition: color 180ms ease, background 180ms ease;
-}
-
-.liquid-glass a:hover,
-.liquid-glass a:focus-visible {
-  background: #ffffff10;
-}
-
-.glass-selection {
-  position: absolute;
-  z-index: -1;
-  inset: 6px auto 6px 6px;
-  width: calc((100% - 16px) / 2);
-  border: 1px solid #fff6;
-  border-radius: inherit;
-  background:
-    radial-gradient(ellipse at 30% 0, #fff5, transparent 70%),
-    linear-gradient(160deg, #ffffff32, #cbb8ff22);
-  box-shadow: 0 3px 12px #07041244, inset 0 1px 1px #fffa, inset 0 -1px 2px #c1a2ff66;
-  opacity: 0;
-  transform: translateX(0);
-  transition: transform 620ms cubic-bezier(.22, 1, .36, 1), opacity 180ms ease;
-  pointer-events: none;
-}
-
-.liquid-glass[data-active="projects"] .glass-selection,
-.liquid-glass[data-active="resume"] .glass-selection { opacity: 1; }
-
-.liquid-glass[data-active="resume"] .glass-selection {
-  transform: translateX(calc(100% + 4px));
-}
-
 @media (max-width: 420px) {
   .nav-inner { gap: 8px; }
-  .nav-inner .liquid-glass { width: 192px; }
-  .nav-home .liquid-glass { width: 224px; }
-  .liquid-glass a { font-size: 13px; }
-}
-
-@media (forced-colors: active) {
-  .glass-selection { display: none; }
 }

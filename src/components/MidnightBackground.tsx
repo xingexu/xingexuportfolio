@@ -1,19 +1,23 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { preload } from "react-dom";
 import { usePathname } from "next/navigation";
 import { greetingMask } from "@/lib/midnight-ascii";
 
 const tones = " .,:;ir+=xX%#@";
 const greetingGlyphs = "####%%XX++";
 const photoPath = "/images/midnight-mountains.webp";
-const revealDuration = 320;
+const mountainRevealDuration = 900;
+const greetingFadeDuration = 850;
 const trailLifetime = 620;
 
 export default function MidnightBackground() {
+  preload(photoPath, { as: "image" });
   const showGreeting = usePathname() === "/home";
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const greetingRef = useRef<HTMLCanvasElement>(null);
+  const underlayRef = useRef<HTMLCanvasElement>(null);
   const trailRef = useRef<HTMLCanvasElement>(null);
   const photoRef = useRef<HTMLImageElement>(null);
   const didReveal = useRef(false);
@@ -21,10 +25,12 @@ export default function MidnightBackground() {
   useEffect(() => {
     const canvas = canvasRef.current;
     const greetingCanvas = greetingRef.current;
+    const underlayCanvas = underlayRef.current;
     const trailCanvas = trailRef.current;
     const stage = canvas?.parentElement;
     const art = canvas?.getContext("2d");
     const lettering = greetingCanvas?.getContext("2d");
+    const underlay = underlayCanvas?.getContext("2d");
     const light = trailCanvas?.getContext("2d");
     const sample = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
     if (!canvas || !trailCanvas || !stage || !art || !light || !sample) return;
@@ -34,6 +40,7 @@ export default function MidnightBackground() {
     const trail: { x: number; y: number; time: number }[] = [];
     let renderFrame = 0;
     let revealFrame = 0;
+    let greetingFades: Animation[] = [];
     let trailFrame = 0;
     let disposed = false;
     let width = 0;
@@ -51,6 +58,16 @@ export default function MidnightBackground() {
     function leave() {
       greetingCanvas?.removeAttribute("data-hovered");
       clearTrail();
+    }
+
+    function cancelGreetingFades() {
+      for (const fade of greetingFades) fade.cancel();
+      greetingFades = [];
+    }
+
+    function onMotionChange() {
+      clearTrail();
+      if (motion.matches) cancelGreetingFades();
     }
 
     function drawTrail(time: number) {
@@ -112,7 +129,9 @@ export default function MidnightBackground() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       if (!bounds.width || !bounds.height || (width === bounds.width && height === bounds.height && pixelRatio === dpr)) return;
       cancelAnimationFrame(revealFrame);
+      cancelGreetingFades();
       clearTrail();
+      const animateIntro = !didReveal.current && !motion.matches && photo.naturalWidth > 0;
       ({ width, height } = bounds);
       pixelRatio = dpr;
       const style = getComputedStyle(canvas);
@@ -144,17 +163,26 @@ export default function MidnightBackground() {
           title.height * cellHeight,
         );
         const { x, y, width: titleWidth, height: titleHeight } = greetingBounds;
-        greetingCanvas.style.left = `${x}px`;
-        greetingCanvas.style.top = `${y}px`;
-        greetingCanvas.style.width = `${titleWidth}px`;
-        greetingCanvas.style.height = `${titleHeight}px`;
-        greetingCanvas.width = Math.round(titleWidth * dpr);
-        greetingCanvas.height = Math.round(titleHeight * dpr);
-        lettering.setTransform(greetingCanvas.width / titleWidth, 0, 0, greetingCanvas.height / titleHeight, 0, 0);
+        const layers = [[greetingCanvas, lettering], [underlayCanvas, underlay]] as const;
+        for (const [layer, context] of layers) {
+          if (!layer || !context) continue;
+          layer.style.left = `${x}px`;
+          layer.style.top = `${y}px`;
+          layer.style.width = `${titleWidth}px`;
+          layer.style.height = `${titleHeight}px`;
+          layer.width = Math.round(titleWidth * dpr);
+          layer.height = Math.round(titleHeight * dpr);
+          context.setTransform(layer.width / titleWidth, 0, 0, layer.height / titleHeight, 0, 0);
+          context.textBaseline = "middle";
+          context.textAlign = "center";
+        }
+        greetingCanvas.style.opacity = animateIntro ? "0" : "";
         lettering.font = `700 ${style.fontSize} ${style.fontFamily}`;
-        lettering.textBaseline = "middle";
-        lettering.textAlign = "center";
         lettering.fillStyle = "#fff";
+        if (underlayCanvas && underlay) {
+          underlayCanvas.style.opacity = animateIntro ? "" : "0";
+          underlay.font = fieldFont;
+        }
       }
 
       sample.canvas.width = columns;
@@ -176,6 +204,9 @@ export default function MidnightBackground() {
         const column = cell % columns;
         const titleColumn = column - titleX;
         const titleRow = row - titleY;
+        let field = art;
+        let x = xOffset + (column + .5) * cellWidth;
+        let y = yOffset + (row + .5) * cellHeight;
         if (lettering && title && titleColumn >= 0 && titleColumn < title.width && titleRow >= 0 && titleRow < title.height
           && title.pixels[(titleRow * title.width + titleColumn) * 4 + 3] >= 85) {
           const seed = ((column * 67) ^ (row * 43)) >>> 0;
@@ -183,7 +214,11 @@ export default function MidnightBackground() {
             greetingGlyphs[seed % greetingGlyphs.length],
             (titleColumn + .5) * cellWidth, (titleRow + .5) * cellHeight, cellWidth,
           );
-          return;
+          if (!animateIntro || !underlay) return;
+          // The mountain is complete at first, including the cells that will turn into the greeting.
+          field = underlay;
+          x = (titleColumn + .5) * cellWidth;
+          y = (titleRow + .5) * cellHeight;
         }
 
         const index = cell * 4;
@@ -195,12 +230,12 @@ export default function MidnightBackground() {
         const tone = Math.min(tones.length - 1, Math.floor(value ** .96 * tones.length + jitter));
         if (tone === 0) return;
 
-        art.fillStyle = `rgb(${red * .68 + 18} ${green * .58 + 15} ${blue * .65 + 28})`;
-        art.fillText(tones[tone], xOffset + (column + .5) * cellWidth, yOffset + (row + .5) * cellHeight, cellWidth);
+        field.fillStyle = `rgb(${red * .68 + 18} ${green * .58 + 15} ${blue * .65 + 28})`;
+        field.fillText(tones[tone], x, y, cellWidth);
       };
 
       const cellCount = rows * columns;
-      if (didReveal.current || motion.matches) {
+      if (!animateIntro) {
         for (let cell = 0; cell < cellCount; cell++) paintCell(cell);
       } else {
         // Shuffle positions once and paint each cell only when it appears.
@@ -213,10 +248,22 @@ export default function MidnightBackground() {
 
         let painted = 0;
         function reveal(time: number) {
-          const progress = motion.matches ? 1 : Math.min(1, (time - startTime) / revealDuration);
+          const progress = motion.matches ? 1 : Math.min(1, (time - startTime) / mountainRevealDuration);
           const count = Math.ceil(cellCount * (1 - .94 * (1 - progress) ** 1.6));
           while (painted < count) paintCell(order[painted++]);
-          if (painted < cellCount) revealFrame = requestAnimationFrame(reveal);
+          if (progress < 1) {
+            revealFrame = requestAnimationFrame(reveal);
+          } else if (greetingCanvas) {
+            greetingCanvas.style.opacity = "";
+            if (underlayCanvas) underlayCanvas.style.opacity = "0";
+            if (!motion.matches) {
+              const timing = { duration: greetingFadeDuration, easing: "ease-in-out" };
+              greetingFades = [greetingCanvas.animate([{ opacity: 0 }, { opacity: 1 }], timing)];
+              if (underlayCanvas) {
+                greetingFades.push(underlayCanvas.animate([{ opacity: 1 }, { opacity: 0 }], timing));
+              }
+            }
+          }
         }
         reveal(startTime);
       }
@@ -239,7 +286,7 @@ export default function MidnightBackground() {
     document.documentElement.addEventListener("pointerleave", leave);
     window.addEventListener("blur", leave);
     document.addEventListener("visibilitychange", leave);
-    motion.addEventListener("change", clearTrail);
+    motion.addEventListener("change", onMotionChange);
 
     return () => {
       disposed = true;
@@ -250,9 +297,10 @@ export default function MidnightBackground() {
       document.documentElement.removeEventListener("pointerleave", leave);
       window.removeEventListener("blur", leave);
       document.removeEventListener("visibilitychange", leave);
-      motion.removeEventListener("change", clearTrail);
+      motion.removeEventListener("change", onMotionChange);
       cancelAnimationFrame(renderFrame);
       cancelAnimationFrame(revealFrame);
+      cancelGreetingFades();
       leave();
     };
   }, [showGreeting]);
@@ -260,6 +308,7 @@ export default function MidnightBackground() {
   return (
     <div className="midnight-backdrop" data-interior={!showGreeting || undefined} aria-hidden="true">
       <canvas ref={canvasRef} className="midnight-field" />
+      {showGreeting && <canvas ref={underlayRef} className="midnight-greeting-underlay" />}
       {showGreeting && <canvas ref={greetingRef} className="midnight-greeting" />}
       <canvas ref={trailRef} className="midnight-trail" />
     </div>

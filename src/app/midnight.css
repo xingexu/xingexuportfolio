@@ -44,9 +44,13 @@
   font-variant-ligatures: none;
 }
 
-.midnight-greeting {
+.midnight-greeting,
+.midnight-greeting-underlay {
   position: absolute;
   pointer-events: none;
+}
+
+.midnight-greeting {
   filter: drop-shadow(0 0 2px #fff9) drop-shadow(0 0 8px #a4d4ff99);
   transition: filter 180ms ease;
 }
@@ -60,6 +64,16 @@
 .ascii-greeting {
   font: 700 clamp(18px, 5vw, 54px) / 1 Arial, "Liberation Sans", sans-serif;
   color: #fff;
+}
+
+/* Give the canvas a chance to start before showing the plain text fallback. */
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .ascii-greeting { animation: show-greeting-fallback 0s 1s both; }
+}
+
+@keyframes show-greeting-fallback {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .han-wordmark {
